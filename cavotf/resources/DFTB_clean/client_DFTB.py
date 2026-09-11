@@ -113,6 +113,7 @@ def apply_config_overrides(params, cfg, idx: str):
         os.environ["DFTB_PREFIX"] = str(cfg.hpc.dftb_prefix)
     if cfg.hpc.dftb_command:
         os.environ["DFTB_COMMAND"] = cfg.hpc.dftb_command
+    print(f"Using calculator backend: {cfg.calculator.engine}", flush=True)
     configure_calculator(
         cfg.calculator.engine,
         dftb_options=cfg.dftb.parameters,
