@@ -137,6 +137,12 @@ def _orbmol_calculator():
     if _ORBMOL_CALCULATOR is not None and _ORBMOL_CALCULATOR_KEY == key:
         return _ORBMOL_CALCULATOR
 
+    if "CACHED_PATH_CACHE_ROOT" not in os.environ and os.environ.get("XDG_CACHE_HOME"):
+        os.environ["CACHED_PATH_CACHE_ROOT"] = os.path.join(
+            os.environ["XDG_CACHE_HOME"],
+            "cached_path",
+        )
+
     try:
         from orb_models.forcefield import pretrained
         try:

@@ -53,6 +53,8 @@ Used only when `[calculator] engine = orbmol-v2`:
 
 Install the optional backend with `pip install "orb-models>=0.7.0"` or `pip install "cavotf[orbmol]"`. OrbMol-v2 currently requires Python 3.12 or newer through `orb-models`. For CPU-only installs, install CPU PyTorch first with `pip install torch --index-url https://download.pytorch.org/whl/cpu`, then install cavOTF/OrbMol-v2.
 
+OrbMol-v2 checkpoints are downloaded through `cached-path`. On clusters, set `CACHED_PATH_CACHE_ROOT` to a scratch directory, for example `/scratch/user/<netid>/cache/cached_path`, before prefetching the weights and before submitting Slurm jobs.
+
 ### [dftb]
 Provides overrides for ASE Dftb calculator keywords. Values are parsed intelligently:
 - Numeric strings are converted to integers or floats when possible.

@@ -33,6 +33,7 @@ DEFAULT_TEMPLATE = """#!/bin/bash
 
 export DFTB_PREFIX={{dftb_prefix}}
 export DFTB_COMMAND="{{dftb_command}}"
+export CACHED_PATH_CACHE_ROOT="${CACHED_PATH_CACHE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/cached_path}"
 
 srun --multi-prog {{conf_path}}
 """
@@ -90,4 +91,3 @@ def submit_job(script_path: Path, dry_run: bool = False) -> None:
         raise RuntimeError("sbatch command not found in PATH") from exc
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(f"sbatch submission failed: {exc}") from exc
-

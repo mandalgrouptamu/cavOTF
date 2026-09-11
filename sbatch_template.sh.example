@@ -11,5 +11,6 @@
 
 export DFTB_PREFIX={{dftb_prefix}}
 export DFTB_COMMAND="{{dftb_command}}"
+export CACHED_PATH_CACHE_ROOT="${CACHED_PATH_CACHE_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/cached_path}"
 
 srun --multi-prog {{conf_path}}
