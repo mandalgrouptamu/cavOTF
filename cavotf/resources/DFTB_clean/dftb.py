@@ -271,13 +271,13 @@ def _orbmol_charges(atoms, calc):
     if charges is not None:
         return charges
 
+    charges = _orbmol_predict_latent_charges(atoms, calc)
+    if charges is not None and charges.size == len(atoms):
+        return charges
+
     results = _orbmol_predict(atoms, calc)
     charges = _extract_charge_array(results, len(atoms))
     if charges is not None:
-        return charges
-
-    charges = _orbmol_predict_latent_charges(atoms, calc)
-    if charges is not None and charges.size == len(atoms):
         return charges
 
     keys = ", ".join(sorted(results)) if isinstance(results, dict) else type(results).__name__
