@@ -34,10 +34,11 @@ from funcLM import param
 
 try:
     from cavotf.config import OutputConfig, load_config
-    from cavotf.dynamics import _recompute_mode_grid
+    from cavotf.dynamics import apply_physics_overrides, make_param
 except Exception: 
     load_config = None
-    _recompute_mode_grid = None
+    apply_physics_overrides = None
+    make_param = None
     OutputConfig = None
 
 lock = threading.Lock()
@@ -222,32 +223,15 @@ if __name__ == "__main__":
     param_obj = param()
     OUTPUT_CONFIG = _default_output_config()
     config_path = Path(args.config) if args.config else None
-    if config_path and load_config and _recompute_mode_grid:
+    if config_path and load_config and apply_physics_overrides:
         try:
             cfg = load_config(config_path)
-            param_obj = param(physics = cfg.physics)
+            if make_param is not None:
+                param_obj = make_param(param, cfg.physics)
+            else:
+                param_obj = param()
             OUTPUT_CONFIG = cfg.outputs
-            overrides = {
-                "nk": cfg.physics.nk,
-                "β": cfg.physics.beta,
-                "λ": cfg.physics.lambda_,
-                "ωc": cfg.physics.omega_c,
-                "ηb": cfg.physics.eta_b,
-                "thermal_steps": cfg.physics.thermal_steps,
-                "ωl": cfg.physics.omega_l,
-                "gl_val": cfg.physics.gl_val,
-                "gl_n_active": cfg.physics.gl_n_active,
-                "ωlm": cfg.physics.omega_lm,
-                "gl_valm": cfg.physics.gl_valm,
-                "gl_n_activem": cfg.physics.gl_n_activem,
-                "toff_lm": cfg.physics.toff_lm,
-            }
-            for key, value in overrides.items():
-                if hasattr(param_obj, key):
-                    setattr(param_obj, key, value)
-            if param_obj.nk != args.N:
-                param_obj.nk = args.N
-            _recompute_mode_grid(param_obj)
+            apply_physics_overrides(param_obj, cfg.physics)
         except Exception as exc:  # noqa: BLE001
             print(f"Warning: failed to apply config overrides: {exc}")
     else:

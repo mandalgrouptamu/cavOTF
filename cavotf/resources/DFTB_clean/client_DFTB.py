@@ -31,10 +31,11 @@ import re
 
 try:
     from cavotf.config import OutputConfig, load_config
-    from cavotf.dynamics import _recompute_mode_grid
+    from cavotf.dynamics import apply_physics_overrides, make_param
 except Exception:  # noqa: BLE001
     load_config = None
-    _recompute_mode_grid = None
+    apply_physics_overrides = None
+    make_param = None
     OutputConfig = None
 
 
@@ -87,27 +88,7 @@ def comm(msg, host, port, chunk=65536):
 
 def apply_config_overrides(params, cfg, idx: str):
     beta = cfg.physics.beta_run0 if idx == "0" else cfg.physics.beta
-    overrides = {
-        "nk": cfg.physics.nk,
-        "β": beta,
-        "λ": cfg.physics.lambda_,
-        "ωc": cfg.physics.omega_c,
-        "ηb": cfg.physics.eta_b,
-        "thermal_steps": cfg.physics.thermal_steps,
-        "ωl": cfg.physics.omega_l,
-        "gl_val": cfg.physics.gl_val,
-        "gl_n_active": cfg.physics.gl_n_active,
-        "ωlm": cfg.physics.omega_lm,
-        "gl_valm": cfg.physics.gl_valm,
-        "gl_n_activem": cfg.physics.gl_n_activem,
-        "toff_lm": cfg.physics.toff_lm,
-        
-        
-    }
-    for key, value in overrides.items():
-        if hasattr(params, key):
-            setattr(params, key, value)
-    _recompute_mode_grid(params)
+    apply_physics_overrides(params, cfg.physics, beta=beta)
 
     if cfg.hpc.dftb_prefix:
         os.environ["DFTB_PREFIX"] = str(cfg.hpc.dftb_prefix)
@@ -218,11 +199,14 @@ def main():
     derivative_interval = 5
     calculate_dipole_derivatives = True
     thermostat_cfg = None
-    if args.config and load_config and _recompute_mode_grid:
+    if args.config and load_config and apply_physics_overrides:
         try:
             cfg = load_config(pathlib.Path(args.config))
             atm = str(cfg.dftb.parameters.get("label", atm))
-            params = param(physics = cfg.physics)
+            if make_param is not None:
+                params = make_param(param, cfg.physics)
+            else:
+                params = param()
             apply_config_overrides(params, cfg, idx)
             derivative_interval = cfg.physics.dipole_derivative_interval
             calculate_dipole_derivatives = cfg.physics.calculate_dipole_derivatives

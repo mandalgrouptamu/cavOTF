@@ -23,10 +23,11 @@ from funcLM import param
 
 try:
     from cavotf.config import load_config
-    from cavotf.dynamics import _recompute_mode_grid
+    from cavotf.dynamics import apply_physics_overrides, make_param
 except Exception:  # noqa: BLE001
     load_config = None
-    _recompute_mode_grid = None
+    apply_physics_overrides = None
+    make_param = None
 
 
 ATM_SYMBOLS = "O33H66"  # Retained to preserve legacy behavior
@@ -34,32 +35,11 @@ ATM_SYMBOLS = "O33H66"  # Retained to preserve legacy behavior
 
 def apply_config_overrides(params: param, config_path: pathlib.Path | None) -> None:
     """Apply configuration overrides from ``input.txt`` if available."""
-    if not config_path or load_config is None or _recompute_mode_grid is None:
+    if not config_path or load_config is None or apply_physics_overrides is None:
         return
 
     cfg = load_config(config_path)
-    overrides = {
-        "nk": cfg.physics.nk,
-        "β": cfg.physics.beta,
-        "λ": cfg.physics.lambda_,
-        "ωc": cfg.physics.omega_c,
-        "ηb": cfg.physics.eta_b,
-        "thermal_steps": cfg.physics.thermal_steps,
-        "ωl": cfg.physics.omega_l,
-        "gl_val": cfg.physics.gl_val,
-        "gl_n_active": cfg.physics.gl_n_active,
-        "ωlm": cfg.physics.omega_lm,
-        "gl_valm": cfg.physics.gl_valm,
-        "gl_n_activem": cfg.physics.gl_n_activem,
-        "toff_lm": cfg.physics.toff_lm,
-
-    }
-    for key, value in overrides.items():
-        if hasattr(params, key):
-            setattr(params, key, value)
-
-    # Keep cavity grid consistent with overrides
-    _recompute_mode_grid(params)
+    apply_physics_overrides(params, cfg.physics)
 
     if cfg.hpc.dftb_prefix:
         os.environ["DFTB_PREFIX"] = str(cfg.hpc.dftb_prefix)
@@ -85,7 +65,10 @@ def main() -> None:
 
     config_path = pathlib.Path(args.config) if args.config else None
     cfg = load_config(pathlib.Path(args.config))
-    params = param(physics=cfg.physics)
+    if make_param is not None:
+        params = make_param(param, cfg.physics)
+    else:
+        params = param()
     apply_config_overrides(params, config_path)
 
     print("Start")
