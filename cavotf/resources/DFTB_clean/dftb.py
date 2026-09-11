@@ -9,6 +9,7 @@
 # =============================================================================
 
 import os
+import inspect
 import numpy as np
 #from ase.build import molecule
 from ase.calculators.dftb import Dftb
@@ -138,7 +139,10 @@ def _orbmol_calculator():
 
     try:
         from orb_models.forcefield import pretrained
-        from orb_models.forcefield.inference.calculator import ORBCalculator
+        try:
+            from orb_models.forcefield.inference.calculator import ORBCalculator
+        except ImportError:
+            from orb_models.forcefield.calculator import ORBCalculator
     except ImportError as exc:
         raise RuntimeError(
             "OrbMol-v2 simulations require the optional 'orb-models' package. "
@@ -146,12 +150,18 @@ def _orbmol_calculator():
             "'pip install \"cavotf[orbmol]\"'."
         ) from exc
 
-    model, atoms_adapter = pretrained.orbmol_v2(
-        device=options["device"],
-        precision=options["precision"],
-        compile=options["compile"],
-        expose_experimental_charges=options["expose_experimental_charges"],
-    )
+    pretrained_kwargs = {
+        "device": options["device"],
+        "precision": options["precision"],
+    }
+    if options["compile"] is not None:
+        pretrained_kwargs["compile"] = options["compile"]
+    if _supports_keyword(pretrained.orbmol_v2, "expose_experimental_charges"):
+        pretrained_kwargs["expose_experimental_charges"] = options[
+            "expose_experimental_charges"
+        ]
+
+    model, atoms_adapter = pretrained.orbmol_v2(**pretrained_kwargs)
     _ORBMOL_CALCULATOR = ORBCalculator(
         model,
         atoms_adapter=atoms_adapter,
@@ -159,6 +169,18 @@ def _orbmol_calculator():
     )
     _ORBMOL_CALCULATOR_KEY = key
     return _ORBMOL_CALCULATOR
+
+
+def _supports_keyword(func, keyword):
+    try:
+        signature = inspect.signature(func)
+    except (TypeError, ValueError):
+        return False
+
+    for parameter in signature.parameters.values():
+        if parameter.kind == inspect.Parameter.VAR_KEYWORD:
+            return True
+    return keyword in signature.parameters
 
 
 def _build_atoms(atm, coordinates, box):

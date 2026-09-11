@@ -48,7 +48,7 @@ precision = float32-high
 # OrbMol-v2 requires system-level total charge and spin multiplicity.
 charge = 0.0
 spin = 1
-# OrbMol-v2 latent charges are exposed to cavOTF's dipole coupling.
+# Used when supported by the installed orb-models API.
 expose_experimental_charges = true
 pbc = true
 # Set to true/false to override orb-models' default compile behavior.
