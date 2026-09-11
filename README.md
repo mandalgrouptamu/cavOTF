@@ -74,6 +74,14 @@ pip install "cavotf[orbmol]"
 
 The OrbMol-v2 CPU example sets `compile = false` to avoid requiring a C++ compiler for `torch.compile` on compute nodes.
 
+To enable the AIMNet2 backend, install:
+
+```bash
+pip install "cavotf[aimnet2]"
+```
+
+On clusters, set `HF_HOME`, `XDG_CACHE_HOME`, and `TORCH_HOME` to scratch before prefetching the model weights or submitting jobs.
+
 ### Available Entry Points
 
 Once installed, you can use the following commands:
@@ -111,10 +119,11 @@ Once installed, you can use the following commands:
 The `input.txt.example` file provides an example configuration, including all supported keys. Key sections include:
 
 - **[general]** — Specifies the geometry path, initial coordinate/velocity filenames and optional overrides for bundled `DFTB_clean` templates. Modifications to the `DFTB_clean` folder should be done cautiously.
-- **[physics]** — Defines the number of clients (`nk`), cavity parameters (`beta`, `lambda`, `omega_c`, `eta_b`), thermostat controls, dipole derivative options (`charges`, `finite-difference`, or OrbMol-v2 `autograd`), and thermalization steps for cavity initialization.
+- **[physics]** — Defines the number of clients (`nk`), cavity parameters (`beta`, `lambda`, `omega_c`, `eta_b`), thermostat controls, dipole derivative options (`charges`, `finite-difference`, or ML `autograd`), and thermalization steps for cavity initialization.
 - **[outputs]** — Controls for logfile and results generation, k-space tracking, and client-side outputs such as `qt.dat` and trajectory histograms.
-- **[calculator]** — Selects the force/charge backend. The default is `engine = dftb`; use `engine = orbmol-v2` to run with OrbMol-v2.
+- **[calculator]** — Selects the force/charge backend. The default is `engine = dftb`; use `engine = orbmol-v2` for OrbMol-v2 or `engine = aimnet2` for AIMNet2.
 - **[orbmol]** — OrbMol-v2 runtime settings such as `device`, `precision`, total `charge`, and spin multiplicity. OrbMol-v2 requires the optional `orb-models` package and cavOTF uses its exposed latent charges for dipole coupling.
+- **[aimnet2]** — AIMNet2 runtime settings such as `model`, `device`, total `charge`, spin multiplicity, PBC, and long-range Coulomb method. AIMNet2 requires the optional `aimnet` package and cavOTF uses AIMNet2 charges for dipole coupling.
 - **[dftb]** — Override ASE DFTB+ calculator settings. Set values to `off` or `none` to omit default lines. The provided defaults are configured for a 99-atom water simulation, so modify these as needed.
 - **[hpc]** — Slurm integration details, including CPUs per task, partition/account, DFTB+ prefix/command, sbatch template path, walltime, and memory requirements. Ensure sufficient memory allocation to prevent out-of-memory (OOM) issues.
 

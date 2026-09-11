@@ -56,11 +56,11 @@ compile = false
 label = O33H66
 
 [hpc]
-cpus_per_job = 4
+cpus_per_job = 1
 partition = cpu
 run_get_mu = true
 run_dynamics = true
 # Optional custom sbatch template. Omit this line to use the built-in template.
 sbatch_template = ../sbatch_template.sh.example
 walltime = 00:30:00
-memory = 96G
+memory = 8G

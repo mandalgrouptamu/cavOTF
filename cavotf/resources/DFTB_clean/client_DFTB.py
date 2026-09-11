@@ -99,6 +99,7 @@ def apply_config_overrides(params, cfg, idx: str):
         cfg.calculator.engine,
         dftb_options=cfg.dftb.parameters,
         orbmol_options=vars(cfg.orbmol),
+        aimnet2_options=vars(cfg.aimnet2),
     )
     
 def load_midpoints(path="midpoint.dat"):

@@ -218,6 +218,23 @@ class OrbMolConfig:
 
 
 @dataclasses.dataclass
+class AIMNet2Config:
+    # AIMNet2 calculator options.
+
+    model: str = "aimnet2"
+    device: str = "cpu"
+    charge: float = 0.0
+    spin: int = 1
+    pbc: bool = True
+    compile: bool = False
+    lrcoulomb_method: str = "ewald"
+    ewald_accuracy: float = 1e-6
+    cutoff: Optional[float] = None
+    dsf_alpha: Optional[float] = None
+    ensemble_member: int = 0
+
+
+@dataclasses.dataclass
 class Config:
     # Complete configuration for a cavOTF.py simulation.
 
@@ -229,6 +246,7 @@ class Config:
     dftb: DFTBConfig
     calculator: CalculatorConfig
     orbmol: OrbMolConfig
+    aimnet2: AIMNet2Config
 
 
 class ConfigError(RuntimeError):
@@ -324,11 +342,13 @@ def _normalize_calculator_engine(engine: str) -> str:
         "dftb+": "dftb",
         "orbmol": "orbmol-v2",
         "orbmol2": "orbmol-v2",
+        "aimnet": "aimnet2",
+        "aimnet-2": "aimnet2",
     }
     normalized = aliases.get(normalized, normalized)
-    if normalized not in {"dftb", "orbmol-v2"}:
+    if normalized not in {"dftb", "orbmol-v2", "aimnet2"}:
         raise InvalidOptionError(
-            f"Unsupported calculator engine '{engine}'. Choose 'dftb' or 'orbmol-v2'."
+            f"Unsupported calculator engine '{engine}'. Choose 'dftb', 'orbmol-v2', or 'aimnet2'."
         )
     return normalized
 
@@ -355,6 +375,30 @@ def _load_orbmol(config: configparser.ConfigParser) -> OrbMolConfig:
         expose_experimental_charges=_parse_bool(
             section.get("expose_experimental_charges", "true")
         ),
+    )
+
+
+def _load_aimnet2(config: configparser.ConfigParser) -> AIMNet2Config:
+    section = config["aimnet2"] if "aimnet2" in config else {}
+
+    compile_raw = section.get("compile")
+    compile_value = _parse_bool(compile_raw) if compile_raw is not None else False
+
+    cutoff_raw = section.get("cutoff")
+    dsf_alpha_raw = section.get("dsf_alpha")
+
+    return AIMNet2Config(
+        model=section.get("model", "aimnet2"),
+        device=section.get("device", "cpu"),
+        charge=_parse_float(section.get("charge", "0.0")),
+        spin=int(section.get("spin", 1)),
+        pbc=_parse_bool(section.get("pbc", "true")),
+        compile=compile_value,
+        lrcoulomb_method=section.get("lrcoulomb_method", "ewald"),
+        ewald_accuracy=_parse_float(section.get("ewald_accuracy", "1e-6")),
+        cutoff=_parse_float(cutoff_raw) if cutoff_raw is not None else None,
+        dsf_alpha=_parse_float(dsf_alpha_raw) if dsf_alpha_raw is not None else None,
+        ensemble_member=int(section.get("ensemble_member", 0)),
     )
 
 
@@ -517,6 +561,7 @@ def load_config(path: Path) -> Config:
         dftb = _load_dftb(parser)
         calculator = _load_calculator(parser)
         orbmol = _load_orbmol(parser)
+        aimnet2 = _load_aimnet2(parser)
     except (MissingOptionError, ValueError) as exc:
         raise InvalidOptionError(str(exc)) from exc
 
@@ -530,6 +575,7 @@ def load_config(path: Path) -> Config:
         dftb=dftb,
         calculator=calculator,
         orbmol=orbmol,
+        aimnet2=aimnet2,
     )
 
 # from .resources import default_template_dir

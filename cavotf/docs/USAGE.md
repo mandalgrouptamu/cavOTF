@@ -27,7 +27,7 @@ The CLI defined in `cavotf/cli.py` exposes two subcommands:
 - `nk`: number of trajectories/clients to spawn; must not exceed the number of geometry subfolders present under `geometry_path`.
 - `beta`, `lambda`, `omega_c`, `eta_b`: cavity parameters forwarded into the bundled parameter object.
 - Thermostat options: same meanings as in `[general]`; can be overridden per-physics section.
-- `calculate_dipole_derivatives`, `dipole_derivative_method`, and `dipole_derivative_interval`: control whether dipole derivatives are computed, how they are computed, and how frequently. Methods are `charges`, `finite-difference`, and `autograd`; `autograd` is only available with OrbMol-v2.
+- `calculate_dipole_derivatives`, `dipole_derivative_method`, and `dipole_derivative_interval`: control whether dipole derivatives are computed, how they are computed, and how frequently. Methods are `charges`, `finite-difference`, and `autograd`; `autograd` is available with OrbMol-v2 and AIMNet2.
 - `thermal_steps`: number of warmup steps used when initializing cavity coordinates.
 
 ### [outputs]
@@ -40,6 +40,7 @@ Booleans controlling which artifacts are produced during dynamics:
 Selects the ASE-compatible calculator backend used by both dipole collection and dynamics:
 - `engine = dftb` keeps the existing DFTB+ behavior.
 - `engine = orbmol-v2` loads OrbMol-v2 from `orb-models` and uses it for forces plus exposed latent charges.
+- `engine = aimnet2` loads AIMNet2 from `aimnet` and uses it for forces plus predicted charges.
 
 ### [orbmol]
 Used only when `[calculator] engine = orbmol-v2`:
@@ -54,6 +55,19 @@ Used only when `[calculator] engine = orbmol-v2`:
 Install the optional backend with `pip install "orb-models>=0.7.0"` or `pip install "cavotf[orbmol]"`. OrbMol-v2 currently requires Python 3.12 or newer through `orb-models`. For CPU-only installs, install CPU PyTorch first with `pip install torch --index-url https://download.pytorch.org/whl/cpu`, then install cavOTF/OrbMol-v2.
 
 OrbMol-v2 checkpoints are downloaded through `cached-path`. On clusters, set `CACHED_PATH_CACHE_ROOT` to a scratch directory, for example `/scratch/user/<netid>/cache/cached_path`, before prefetching the weights and before submitting Slurm jobs.
+
+### [aimnet2]
+Used only when `[calculator] engine = aimnet2`:
+- `model`: AIMNet2 model identifier; defaults to `aimnet2`.
+- `device`: `cpu`, `cuda`, or another device string accepted by PyTorch.
+- `charge`: system-level total charge passed to AIMNet2.
+- `spin`: spin multiplicity passed to AIMNet2.
+- `pbc`: whether periodic boundary conditions are passed with the simulation cell.
+- `compile`: controls model compilation; defaults to `false` for CPU-only cluster jobs.
+- `lrcoulomb_method`: AIMNet2 long-range Coulomb method; defaults to `ewald` for periodic water boxes. Set to `none` to skip configuration.
+- `ewald_accuracy`, `cutoff`, `dsf_alpha`, and `ensemble_member`: optional AIMNet2 calculator settings.
+
+Install the optional backend with `pip install "aimnet>=0.2.0"` or `pip install "cavotf[aimnet2]"`. AIMNet2 downloads model weights through the Hugging Face cache, so set `HF_HOME`, `XDG_CACHE_HOME`, and `TORCH_HOME` to scratch on quota-limited clusters.
 
 ### [dftb]
 Provides overrides for ASE Dftb calculator keywords. Values are parsed intelligently:

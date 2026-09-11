@@ -63,9 +63,24 @@ _ORBMOL_OPTIONS = {
     "compile": False,
     "expose_experimental_charges": True,
 }
+_AIMNET2_OPTIONS = {
+    "model": "aimnet2",
+    "device": "cpu",
+    "charge": 0.0,
+    "spin": 1,
+    "pbc": True,
+    "compile": False,
+    "lrcoulomb_method": "ewald",
+    "ewald_accuracy": 1e-6,
+    "cutoff": None,
+    "dsf_alpha": None,
+    "ensemble_member": 0,
+}
 _ORBMOL_CALCULATOR = None
 _ORBMOL_CALCULATOR_KEY = None
 _ORBMOL_CHARGE_KEYS = ("charges", "latent_charges", "atomic_charges", "partial_charges")
+_AIMNET2_CALCULATOR = None
+_AIMNET2_CALCULATOR_KEY = None
 
 
 def set_calculator_options(overrides: dict[str, object]):
@@ -92,7 +107,9 @@ def set_calculator_backend(engine: str):
         normalized = "dftb"
     elif normalized in {"orbmol", "orbmol2"}:
         normalized = "orbmol-v2"
-    if normalized not in {"dftb", "orbmol-v2"}:
+    elif normalized in {"aimnet", "aimnet-2"}:
+        normalized = "aimnet2"
+    if normalized not in {"dftb", "orbmol-v2", "aimnet2"}:
         raise ValueError(f"Unsupported calculator backend: {engine}")
     _CALCULATOR_BACKEND = normalized
 
@@ -111,10 +128,25 @@ def set_orbmol_options(overrides: dict[str, object]):
     _ORBMOL_OPTIONS = merged
 
 
+def set_aimnet2_options(overrides: dict[str, object]):
+    """Update AIMNet2 runtime options from configuration."""
+
+    global _AIMNET2_OPTIONS, _AIMNET2_CALCULATOR, _AIMNET2_CALCULATOR_KEY
+    merged = dict(_AIMNET2_OPTIONS)
+    for key, value in overrides.items():
+        if key in merged:
+            merged[key] = value
+    if merged != _AIMNET2_OPTIONS:
+        _AIMNET2_CALCULATOR = None
+        _AIMNET2_CALCULATOR_KEY = None
+    _AIMNET2_OPTIONS = merged
+
+
 def configure_calculator(
     engine: str = "dftb",
     dftb_options=None,
     orbmol_options=None,
+    aimnet2_options=None,
 ):
     """Configure the active calculator backend and its options."""
 
@@ -123,6 +155,8 @@ def configure_calculator(
         set_calculator_options(dftb_options)
     if orbmol_options is not None:
         set_orbmol_options(orbmol_options)
+    if aimnet2_options is not None:
+        set_aimnet2_options(aimnet2_options)
 
 
 def _orbmol_calculator():
@@ -192,6 +226,63 @@ def _orbmol_calculator():
     return _ORBMOL_CALCULATOR
 
 
+def _aimnet2_calculator():
+    global _AIMNET2_CALCULATOR, _AIMNET2_CALCULATOR_KEY
+
+    options = dict(_AIMNET2_OPTIONS)
+    key = (
+        options["model"],
+        options["device"],
+        options["compile"],
+        options["lrcoulomb_method"],
+        options["ewald_accuracy"],
+        options["cutoff"],
+        options["dsf_alpha"],
+        options["ensemble_member"],
+    )
+    if _AIMNET2_CALCULATOR is not None and _AIMNET2_CALCULATOR_KEY == key:
+        return _AIMNET2_CALCULATOR
+
+    if options["compile"] is False:
+        os.environ.setdefault("TORCHDYNAMO_DISABLE", "1")
+        os.environ.setdefault("TORCH_COMPILE_DISABLE", "1")
+    if "HF_HOME" not in os.environ and os.environ.get("XDG_CACHE_HOME"):
+        os.environ["HF_HOME"] = os.path.join(os.environ["XDG_CACHE_HOME"], "huggingface")
+    if "TORCHINDUCTOR_CACHE_DIR" not in os.environ and os.environ.get("XDG_CACHE_HOME"):
+        os.environ["TORCHINDUCTOR_CACHE_DIR"] = os.path.join(
+            os.environ["XDG_CACHE_HOME"],
+            "torchinductor",
+        )
+
+    try:
+        from aimnet.calculators import AIMNet2Calculator
+    except ImportError as exc:
+        raise RuntimeError(
+            "AIMNet2 simulations require the optional 'aimnet' package. "
+            "Install it with 'pip install \"cavotf[aimnet2]\"' or "
+            "'pip install \"aimnet[ase]\"'."
+        ) from exc
+
+    calc = AIMNet2Calculator(
+        options["model"],
+        device=options["device"],
+        compile_model=bool(options["compile"]),
+        ensemble_member=int(options["ensemble_member"]),
+    )
+    method = str(options["lrcoulomb_method"]).strip().lower().replace("_", "-")
+    if method and method != "none" and hasattr(calc, "set_lrcoulomb_method"):
+        kwargs = {"ewald_accuracy": float(options["ewald_accuracy"])}
+        if options["cutoff"] is not None:
+            kwargs["cutoff"] = float(options["cutoff"])
+        if options["dsf_alpha"] is not None:
+            kwargs["dsf_alpha"] = float(options["dsf_alpha"])
+        calc.set_lrcoulomb_method(method, **kwargs)
+
+    _AIMNET2_CALCULATOR = calc
+    _AIMNET2_CALCULATOR_KEY = key
+    return _AIMNET2_CALCULATOR
+
+
 def _supports_keyword(func, keyword):
     try:
         signature = inspect.signature(func)
@@ -212,6 +303,14 @@ def _as_flat_numpy(value):
     return np.asarray(value, dtype=float).reshape(-1)
 
 
+def _as_numpy(value):
+    if value is None:
+        return None
+    if hasattr(value, "detach"):
+        value = value.detach().cpu().numpy()
+    return np.asarray(value, dtype=float)
+
+
 def _extract_charge_array(results, natoms):
     if not isinstance(results, dict):
         return None
@@ -229,6 +328,92 @@ def _extract_charge_array(results, natoms):
             return charges
 
     return None
+
+
+def _aimnet2_input(atoms, require_grad=False):
+    try:
+        import torch
+    except ImportError as exc:
+        raise RuntimeError("AIMNet2 simulations require PyTorch.") from exc
+
+    device = _AIMNET2_OPTIONS["device"]
+    coord = torch.as_tensor(atoms.positions, dtype=torch.float32, device=device)
+    if require_grad:
+        coord.requires_grad_(True)
+
+    data = {
+        "coord": coord,
+        "numbers": torch.as_tensor(atoms.numbers, dtype=torch.int64, device=device),
+        "charge": torch.as_tensor(
+            float(_AIMNET2_OPTIONS["charge"]),
+            dtype=torch.float32,
+            device=device,
+        ),
+        "mult": torch.as_tensor(
+            float(_AIMNET2_OPTIONS["spin"]),
+            dtype=torch.float32,
+            device=device,
+        ),
+    }
+    if bool(_AIMNET2_OPTIONS["pbc"]) and np.any(atoms.pbc):
+        data["cell"] = torch.as_tensor(atoms.cell.array, dtype=torch.float32, device=device)
+        data["pbc"] = torch.as_tensor(atoms.pbc, dtype=torch.bool, device=device)
+    return data, coord
+
+
+def _aimnet2_forces_charges(atoms, calc):
+    data, _ = _aimnet2_input(atoms, require_grad=False)
+    results = calc(data, forces=True, validate_species=True)
+
+    forces = _as_numpy(results.get("forces"))
+    charges = _as_flat_numpy(results.get("charges"))
+    if forces is None:
+        raise RuntimeError("AIMNet2 did not return forces.")
+    if charges is None:
+        raise RuntimeError("AIMNet2 did not return per-atom charges.")
+
+    forces = np.asarray(forces, dtype=float)
+    if forces.ndim == 3 and forces.shape[0] == 1:
+        forces = forces[0]
+    if forces.shape != (len(atoms), 3):
+        raise RuntimeError(
+            "AIMNet2 returned forces with unexpected shape "
+            f"{forces.shape}; expected {(len(atoms), 3)}."
+        )
+    if charges.size != len(atoms):
+        raise RuntimeError(
+            "AIMNet2 returned charges with unexpected length "
+            f"{charges.size}; expected {len(atoms)}."
+        )
+
+    return forces, charges
+
+
+def _aimnet2_autograd_dipole_gradient(atoms, calc):
+    try:
+        import torch
+    except ImportError as exc:
+        raise RuntimeError("AIMNet2 autograd dipole gradients require PyTorch.") from exc
+
+    with torch.enable_grad():
+        data, coord = _aimnet2_input(atoms, require_grad=True)
+        results = calc(data, forces=False, validate_species=True)
+        charges = results.get("charges")
+        if charges is None:
+            raise RuntimeError("AIMNet2 did not return charges for dipole gradients.")
+
+        charges = charges.reshape(-1)[: len(atoms)]
+        positions = coord.reshape(-1, 3)[: len(atoms)]
+        dipole_x = torch.sum(charges * positions[:, 0])
+        gradient = torch.autograd.grad(
+            dipole_x,
+            coord,
+            retain_graph=False,
+            create_graph=False,
+            allow_unused=False,
+        )[0]
+
+    return _as_flat_numpy(gradient.reshape(-1, 3)[: len(atoms), 0])
 
 
 def _orbmol_predict(atoms, calc):
@@ -351,11 +536,20 @@ def caldftb(atm, coordinates, box, force=True, charge=True):
         atoms.info["spin"] = _ORBMOL_OPTIONS["spin"]
         atoms.set_pbc(bool(_ORBMOL_OPTIONS["pbc"]))
         calc = _orbmol_calculator()
+    elif _CALCULATOR_BACKEND == "aimnet2":
+        atoms.info["charge"] = _AIMNET2_OPTIONS["charge"]
+        atoms.info["spin"] = _AIMNET2_OPTIONS["spin"]
+        atoms.set_pbc(bool(_AIMNET2_OPTIONS["pbc"]))
+        calc = _aimnet2_calculator()
     else:
         options = dict(_CALCULATOR_OPTIONS)
         #options.setdefault("label", atm)
         options["label"] = atm
         calc = Dftb(**options)
+
+    if _CALCULATOR_BACKEND == "aimnet2":
+        forces, charges = _aimnet2_forces_charges(atoms, calc)
+        return forces if force else False, charges if charge else False
 
     atoms.calc = calc
     if force:
@@ -403,10 +597,10 @@ def getdµ(natoms, rj, μj, atm, box, dr=0.01, method=None):
         if method in {"charge", "charges", "static-charges"} or not dr:
             return getCharges(rj, natoms, atm, box)
         if method in {"autograd", "auto-grad", "analytical", "analytic"}:
-            if _CALCULATOR_BACKEND != "orbmol-v2":
+            if _CALCULATOR_BACKEND not in {"orbmol-v2", "aimnet2"}:
                 raise RuntimeError(
                     "dipole_derivative_method=autograd is only available with "
-                    "calculator engine orbmol-v2."
+                    "calculator engine orbmol-v2 or aimnet2."
                 )
             bhr = 1.8897259886
             rxj = rj[:natoms]
@@ -414,10 +608,16 @@ def getdµ(natoms, rj, μj, atm, box, dr=0.01, method=None):
             rzj = rj[2*natoms:3*natoms]
             coordinates = np.column_stack((rxj, ryj, rzj))
             atoms = _build_atoms(atm, coordinates/bhr, box)
-            atoms.info["charge"] = _ORBMOL_OPTIONS["charge"]
-            atoms.info["spin"] = _ORBMOL_OPTIONS["spin"]
-            atoms.set_pbc(bool(_ORBMOL_OPTIONS["pbc"]))
-            return _orbmol_autograd_dipole_gradient(atoms, _orbmol_calculator())
+            if _CALCULATOR_BACKEND == "orbmol-v2":
+                atoms.info["charge"] = _ORBMOL_OPTIONS["charge"]
+                atoms.info["spin"] = _ORBMOL_OPTIONS["spin"]
+                atoms.set_pbc(bool(_ORBMOL_OPTIONS["pbc"]))
+                return _orbmol_autograd_dipole_gradient(atoms, _orbmol_calculator())
+
+            atoms.info["charge"] = _AIMNET2_OPTIONS["charge"]
+            atoms.info["spin"] = _AIMNET2_OPTIONS["spin"]
+            atoms.set_pbc(bool(_AIMNET2_OPTIONS["pbc"]))
+            return _aimnet2_autograd_dipole_gradient(atoms, _aimnet2_calculator())
         if method not in {"fd", "finite-difference", "finite-diff", "numerical"}:
             raise ValueError(
                 "Unknown dipole derivative method: "

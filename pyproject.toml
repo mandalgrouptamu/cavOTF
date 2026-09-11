@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cavotf"
-version = "0.1.18"
+version = "0.1.19"
 description = "CavOTF.py Package"
 readme = {file = "README.md", content-type = "text/markdown"}
 authors = [{name = "Sachith Wickramasinghe, Amir H. Amini, Arkajit Mandal"}]
@@ -19,6 +19,9 @@ dependencies = [
 [project.optional-dependencies]
 orbmol = [
     "orb-models>=0.7.0",
+]
+aimnet2 = [
+    "aimnet>=0.2.0",
 ]
 
 [project.scripts]

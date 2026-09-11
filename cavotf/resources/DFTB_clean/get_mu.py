@@ -50,6 +50,7 @@ def apply_config_overrides(params: param, config_path: pathlib.Path | None) -> N
         cfg.calculator.engine,
         dftb_options=cfg.dftb.parameters,
         orbmol_options=vars(cfg.orbmol),
+        aimnet2_options=vars(cfg.aimnet2),
     )
 
 
