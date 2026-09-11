@@ -13,7 +13,7 @@ thermostat_reassign_particles = 16
 
 [physics]
 # Small CPU smoke-test size; increase after the OrbMol path works.
-nk = 5
+nk = 1
 beta = 1052.8
 Lx = 800000
 lambda = 0.001
@@ -61,5 +61,5 @@ run_get_mu = true
 run_dynamics = true
 # Optional custom sbatch template. Omit this line to use the built-in template.
 sbatch_template = ../sbatch_template.sh.example
-walltime = 2-00:00:00
-memory = 80G
+walltime = 00:30:00
+memory = 64G
