@@ -177,12 +177,11 @@ def _orbmol_calculator():
         ]
 
     model, atoms_adapter = pretrained.orbmol_v2(**pretrained_kwargs)
-    if options["expose_experimental_charges"] and "charges" not in model.properties:
-        if not hasattr(model, "enable_charges"):
-            raise RuntimeError(
-                "OrbMol-v2 does not support exposing latent charges in this "
-                "orb-models version. Upgrade orb-models to use OrbMol-v2 with cavOTF."
-            )
+    if (
+        options["expose_experimental_charges"]
+        and "charges" not in model.properties
+        and hasattr(model, "enable_charges")
+    ):
         model.enable_charges()
     _ORBMOL_CALCULATOR = ORBCalculator(
         model,
@@ -245,6 +244,28 @@ def _orbmol_predict(atoms, calc):
     return calc.model.predict(batch)
 
 
+def _orbmol_predict_latent_charges(atoms, calc):
+    model = calc.model
+    heads = getattr(model, "heads", {})
+    if "latent_charges" not in heads or not hasattr(model, "model"):
+        return None
+
+    batch = calc.adapter.from_ase_atoms(
+        atoms=atoms,
+        max_num_neighbors=getattr(calc, "max_num_neighbors", None),
+        edge_method=getattr(calc, "edge_method", None),
+        half_supercell=getattr(calc, "half_supercell", None),
+        device=getattr(calc, "device", _ORBMOL_OPTIONS["device"]),
+    )
+    if hasattr(batch, "to"):
+        batch = batch.to(getattr(calc, "device", _ORBMOL_OPTIONS["device"]))
+
+    base_output = model.model(batch)
+    node_features = base_output["node_features"]
+    charges = heads["latent_charges"](node_features, batch)
+    return _as_flat_numpy(charges)
+
+
 def _orbmol_charges(atoms, calc):
     charges = _extract_charge_array(getattr(calc, "results", {}), len(atoms))
     if charges is not None:
@@ -253,6 +274,10 @@ def _orbmol_charges(atoms, calc):
     results = _orbmol_predict(atoms, calc)
     charges = _extract_charge_array(results, len(atoms))
     if charges is not None:
+        return charges
+
+    charges = _orbmol_predict_latent_charges(atoms, calc)
+    if charges is not None and charges.size == len(atoms):
         return charges
 
     keys = ", ".join(sorted(results)) if isinstance(results, dict) else type(results).__name__
