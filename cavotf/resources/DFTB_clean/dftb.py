@@ -177,6 +177,13 @@ def _orbmol_calculator():
         ]
 
     model, atoms_adapter = pretrained.orbmol_v2(**pretrained_kwargs)
+    if options["expose_experimental_charges"] and "charges" not in model.properties:
+        if not hasattr(model, "enable_charges"):
+            raise RuntimeError(
+                "OrbMol-v2 does not support exposing latent charges in this "
+                "orb-models version. Upgrade orb-models to use OrbMol-v2 with cavOTF."
+            )
+        model.enable_charges()
     _ORBMOL_CALCULATOR = ORBCalculator(
         model,
         atoms_adapter=atoms_adapter,
