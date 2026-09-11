@@ -189,7 +189,7 @@ class OrbMolConfig:
     charge: float = 0.0
     spin: int = 1
     pbc: bool = True
-    compile: Optional[bool] = None
+    compile: Optional[bool] = False
     expose_experimental_charges: bool = True
 
 
@@ -319,7 +319,7 @@ def _load_orbmol(config: configparser.ConfigParser) -> OrbMolConfig:
     section = config["orbmol"] if "orbmol" in config else {}
 
     compile_raw = section.get("compile")
-    compile_value = _parse_bool(compile_raw) if compile_raw is not None else None
+    compile_value = _parse_bool(compile_raw) if compile_raw is not None else False
 
     return OrbMolConfig(
         device=section.get("device", "cpu"),

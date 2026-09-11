@@ -47,8 +47,8 @@ charge = 0.0
 spin = 1
 expose_experimental_charges = true
 pbc = true
-# Set to true/false to override orb-models' default compile behavior.
-# compile = true
+# Keep false on CPU-only clusters to avoid torch.compile requiring a C++ compiler.
+compile = false
 
 [dftb]
 # Ignored when [calculator] engine = orbmol-v2.

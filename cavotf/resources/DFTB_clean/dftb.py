@@ -60,7 +60,7 @@ _ORBMOL_OPTIONS = {
     "charge": 0.0,
     "spin": 1,
     "pbc": True,
-    "compile": None,
+    "compile": False,
     "expose_experimental_charges": True,
 }
 _ORBMOL_CALCULATOR = None

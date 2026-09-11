@@ -72,6 +72,8 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install "cavotf[orbmol]"
 ```
 
+The OrbMol-v2 CPU example sets `compile = false` to avoid requiring a C++ compiler for `torch.compile` on compute nodes.
+
 ### Available Entry Points
 
 Once installed, you can use the following commands:

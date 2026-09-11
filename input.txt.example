@@ -78,8 +78,8 @@ spin = 1
 # Used when supported by the installed orb-models API.
 expose_experimental_charges = true
 pbc = true
-# Set to true/false to override orb-models' default compile behavior.
-# compile = true
+# Keep false on CPU-only clusters to avoid torch.compile requiring a C++ compiler.
+compile = false
 
 [dftb]
 # Override any keyword passed to the ASE Dftb calculator (leave unset to use defaults)

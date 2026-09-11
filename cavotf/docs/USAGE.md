@@ -48,7 +48,7 @@ Used only when `[calculator] engine = orbmol-v2`:
 - `charge`: system-level total charge stored as `atoms.info["charge"]`.
 - `spin`: spin multiplicity stored as `atoms.info["spin"]`.
 - `pbc`: whether the ASE atoms passed to OrbMol-v2 use periodic boundary conditions.
-- `compile`: optional boolean override for the model compilation behavior in `orb-models`.
+- `compile`: controls model compilation in `orb-models`; defaults to `false` so CPU-only cluster jobs do not require a working C++ compiler for `torch.compile`.
 - `expose_experimental_charges`: defaults to true so cavOTF can use OrbMol-v2 latent charges in its dipole coupling.
 
 Install the optional backend with `pip install "orb-models>=0.7.0"` or `pip install "cavotf[orbmol]"`. OrbMol-v2 currently requires Python 3.12 or newer through `orb-models`. For CPU-only installs, install CPU PyTorch first with `pip install torch --index-url https://download.pytorch.org/whl/cpu`, then install cavOTF/OrbMol-v2.
