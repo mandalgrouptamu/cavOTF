@@ -25,7 +25,7 @@ import subprocess
 import numpy as np
 from ase import Atoms
 from ase.io import write
-from dftb import getForcesCharges, getCharges, getdµ, set_calculator_options
+from dftb import configure_calculator, getForcesCharges, getCharges, getdµ
 from funcLM import *  # noqa: F403,
 import re
 
@@ -100,7 +100,7 @@ def apply_config_overrides(params, cfg, idx: str):
         "ωlm": cfg.physics.omega_lm,
         "gl_valm": cfg.physics.gl_valm,
         "gl_n_activem": cfg.physics.gl_n_activem,
-        "toff_lm": cfg.toff_lm,
+        "toff_lm": cfg.physics.toff_lm,
         
         
     }
@@ -113,7 +113,11 @@ def apply_config_overrides(params, cfg, idx: str):
         os.environ["DFTB_PREFIX"] = str(cfg.hpc.dftb_prefix)
     if cfg.hpc.dftb_command:
         os.environ["DFTB_COMMAND"] = cfg.hpc.dftb_command
-    set_calculator_options(cfg.dftb.parameters)
+    configure_calculator(
+        cfg.calculator.engine,
+        dftb_options=cfg.dftb.parameters,
+        orbmol_options=vars(cfg.orbmol),
+    )
     
 def load_midpoints(path="midpoint.dat"):
     pat = re.compile(r"""
@@ -218,7 +222,7 @@ def main():
             cfg = load_config(pathlib.Path(args.config))
             atm = str(cfg.dftb.parameters.get("label", atm))
             params = param(physics = cfg.physics)
-            # apply_config_overrides(params, cfg, idx)
+            apply_config_overrides(params, cfg, idx)
             derivative_interval = cfg.physics.dipole_derivative_interval
             calculate_dipole_derivatives = cfg.physics.calculate_dipole_derivatives
             output_cfg = cfg.outputs

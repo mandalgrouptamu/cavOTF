@@ -36,6 +36,23 @@ Booleans controlling which artifacts are produced during dynamics:
 - `record_k_space`, `print_k_space`: control whether k-space coordinates are recorded or echoed.
 - `write_xyz_trajectory`, `write_histogram`, `write_output_client`, `write_midpoint_snapshots`: toggle client-side outputs written by the dynamics routines.
 
+### [calculator]
+Selects the ASE-compatible calculator backend used by both dipole collection and dynamics:
+- `engine = dftb` keeps the existing DFTB+ behavior.
+- `engine = orbmol-v2` loads OrbMol-v2 from `orb-models` and uses it for forces plus exposed latent charges.
+
+### [orbmol]
+Used only when `[calculator] engine = orbmol-v2`:
+- `device`: `cpu`, `cuda`, or another device string accepted by PyTorch. Use `cpu` for normal cavOTF CPU-parallel Access jobs.
+- `precision`: forwarded to `pretrained.orbmol_v2`, for example `float32-high`.
+- `charge`: system-level total charge stored as `atoms.info["charge"]`.
+- `spin`: spin multiplicity stored as `atoms.info["spin"]`.
+- `pbc`: whether the ASE atoms passed to OrbMol-v2 use periodic boundary conditions.
+- `compile`: optional boolean override for the model compilation behavior in `orb-models`.
+- `expose_experimental_charges`: defaults to true so cavOTF can use OrbMol-v2 latent charges in its dipole coupling.
+
+Install the optional backend with `pip install "orb-models>=0.7.0"` or `pip install "cavotf[orbmol]"`. OrbMol-v2 currently requires Python 3.12 or newer through `orb-models`. For CPU-only installs, install CPU PyTorch first with `pip install torch --index-url https://download.pytorch.org/whl/cpu`, then install cavOTF/OrbMol-v2.
+
 ### [dftb]
 Provides overrides for ASE Dftb calculator keywords. Values are parsed intelligently:
 - Numeric strings are converted to integers or floats when possible.
@@ -57,8 +74,8 @@ Slurm submission settings used by `cavotf.hpc`:
    - Discovers all subfolders under `geometry_path` and ensures at least `nk` exist.
    - Randomly selects `nk` cases and copies `init_xyz_file` and `init_vel_file` into `run-<index>` directories.
 
-2. **DFTB and multiprog setup (`cavotf.dftb`)**
-   - Builds configuration files for the `get_mu` and dynamics phases using parameters from `[dftb]`, `[outputs]`, and `[hpc]`.
+2. **Calculator and multiprog setup (`cavotf.dftb`)**
+   - Builds configuration files for the `get_mu` and dynamics phases using parameters from `[calculator]`, `[dftb]`, `[orbmol]`, `[outputs]`, and `[hpc]`.
    - Writes multiprog definitions consumed by `srun --multi-prog` in the sbatch script.
 
 3. **Cavity initialization (`cavotf.dynamics`)**

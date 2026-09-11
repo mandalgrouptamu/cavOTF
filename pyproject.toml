@@ -16,6 +16,11 @@ dependencies = [
     "ase",
 ]
 
+[project.optional-dependencies]
+orbmol = [
+    "orb-models>=0.7.0",
+]
+
 [project.scripts]
 cavotf = "cavotf.cli:main"
 

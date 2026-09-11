@@ -58,6 +58,20 @@ or directly
 pip install git+https://github.com/mandalgrouptamu/cavOTF.git
 ```
 
+To enable the OrbMol-v2 backend, install the optional dependency:
+
+```bash
+pip install "cavotf[orbmol]"
+```
+
+OrbMol-v2 support requires `orb-models>=0.7.0`, which currently requires Python 3.12 or newer.
+On CPU-only clusters, install the CPU PyTorch wheel first to avoid downloading CUDA/Triton packages:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install "cavotf[orbmol]"
+```
+
 ### Available Entry Points
 
 Once installed, you can use the following commands:
@@ -97,6 +111,8 @@ The `input.txt.example` file provides an example configuration, including all su
 - **[general]** — Specifies the geometry path, initial coordinate/velocity filenames and optional overrides for bundled `DFTB_clean` templates. Modifications to the `DFTB_clean` folder should be done cautiously.
 - **[physics]** — Defines the number of clients (`nk`), cavity parameters (`beta`, `lambda`, `omega_c`, `eta_b`), thermostat controls, dipole derivative options, and thermalization steps for cavity initialization.
 - **[outputs]** — Controls for logfile and results generation, k-space tracking, and client-side outputs such as `qt.dat` and trajectory histograms.
+- **[calculator]** — Selects the force/charge backend. The default is `engine = dftb`; use `engine = orbmol-v2` to run with OrbMol-v2.
+- **[orbmol]** — OrbMol-v2 runtime settings such as `device`, `precision`, total `charge`, and spin multiplicity. OrbMol-v2 requires the optional `orb-models` package and cavOTF uses its exposed latent charges for dipole coupling.
 - **[dftb]** — Override ASE DFTB+ calculator settings. Set values to `off` or `none` to omit default lines. The provided defaults are configured for a 99-atom water simulation, so modify these as needed.
 - **[hpc]** — Slurm integration details, including CPUs per task, partition/account, DFTB+ prefix/command, sbatch template path, walltime, and memory requirements. Ensure sufficient memory allocation to prevent out-of-memory (OOM) issues.
 

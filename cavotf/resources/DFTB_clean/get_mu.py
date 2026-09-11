@@ -18,7 +18,7 @@ import numpy as np
 from ase import Atoms
 from ase.io import write
 
-from dftb import getForcesCharges, getdµ, set_calculator_options
+from dftb import configure_calculator, getForcesCharges, getdµ
 from funcLM import param
 
 try:
@@ -65,7 +65,11 @@ def apply_config_overrides(params: param, config_path: pathlib.Path | None) -> N
         os.environ["DFTB_PREFIX"] = str(cfg.hpc.dftb_prefix)
     if cfg.hpc.dftb_command:
         os.environ["DFTB_COMMAND"] = cfg.hpc.dftb_command
-    set_calculator_options(cfg.dftb.parameters)
+    configure_calculator(
+        cfg.calculator.engine,
+        dftb_options=cfg.dftb.parameters,
+        orbmol_options=vars(cfg.orbmol),
+    )
 
 
 def main() -> None:
@@ -80,7 +84,7 @@ def main() -> None:
 
     config_path = pathlib.Path(args.config) if args.config else None
     cfg = load_config(pathlib.Path(args.config))
-    params = param(cfg.physics)
+    params = param(physics=cfg.physics)
     apply_config_overrides(params, config_path)
 
     print("Start")

@@ -174,6 +174,26 @@ class DFTBConfig:
 
 
 @dataclasses.dataclass
+class CalculatorConfig:
+    # Calculator backend used for forces and charges.
+
+    engine: str = "dftb"
+
+
+@dataclasses.dataclass
+class OrbMolConfig:
+    # OrbMol-v2 calculator options.
+
+    device: str = "cpu"
+    precision: str = "float32-high"
+    charge: float = 0.0
+    spin: int = 1
+    pbc: bool = True
+    compile: Optional[bool] = None
+    expose_experimental_charges: bool = True
+
+
+@dataclasses.dataclass
 class Config:
     # Complete configuration for a cavOTF.py simulation.
 
@@ -183,6 +203,8 @@ class Config:
     hpc: HPCConfig
     outputs: OutputConfig
     dftb: DFTBConfig
+    calculator: CalculatorConfig
+    orbmol: OrbMolConfig
 
 
 class ConfigError(RuntimeError):
@@ -270,6 +292,46 @@ def _load_dftb(config: configparser.ConfigParser) -> DFTBConfig:
             value = _clean_string_value(value)
         overrides[key] = value
     return defaults.merged(overrides)
+
+
+def _normalize_calculator_engine(engine: str) -> str:
+    normalized = engine.strip().lower().replace("_", "-")
+    aliases = {
+        "dftb+": "dftb",
+        "orbmol": "orbmol-v2",
+        "orbmol2": "orbmol-v2",
+    }
+    normalized = aliases.get(normalized, normalized)
+    if normalized not in {"dftb", "orbmol-v2"}:
+        raise InvalidOptionError(
+            f"Unsupported calculator engine '{engine}'. Choose 'dftb' or 'orbmol-v2'."
+        )
+    return normalized
+
+
+def _load_calculator(config: configparser.ConfigParser) -> CalculatorConfig:
+    section = config["calculator"] if "calculator" in config else {}
+    engine = section.get("engine", "dftb")
+    return CalculatorConfig(engine=_normalize_calculator_engine(engine))
+
+
+def _load_orbmol(config: configparser.ConfigParser) -> OrbMolConfig:
+    section = config["orbmol"] if "orbmol" in config else {}
+
+    compile_raw = section.get("compile")
+    compile_value = _parse_bool(compile_raw) if compile_raw is not None else None
+
+    return OrbMolConfig(
+        device=section.get("device", "cpu"),
+        precision=section.get("precision", "float32-high"),
+        charge=_parse_float(section.get("charge", "0.0")),
+        spin=int(section.get("spin", 1)),
+        pbc=_parse_bool(section.get("pbc", "true")),
+        compile=compile_value,
+        expose_experimental_charges=_parse_bool(
+            section.get("expose_experimental_charges", "true")
+        ),
+    )
 
 
 def _load_general(config: configparser.ConfigParser, base: Path) -> GeneralConfig:
@@ -425,6 +487,8 @@ def load_config(path: Path) -> Config:
         hpc = _load_hpc(parser, base)
         outputs = _load_outputs(parser)
         dftb = _load_dftb(parser)
+        calculator = _load_calculator(parser)
+        orbmol = _load_orbmol(parser)
     except (MissingOptionError, ValueError) as exc:
         raise InvalidOptionError(str(exc)) from exc
 
@@ -436,6 +500,8 @@ def load_config(path: Path) -> Config:
         hpc=hpc,
         outputs=outputs,
         dftb=dftb,
+        calculator=calculator,
+        orbmol=orbmol,
     )
 
 # from .resources import default_template_dir

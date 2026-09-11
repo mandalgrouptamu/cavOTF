@@ -21,6 +21,7 @@ nk = 81
 beta = 1052.8
 # Optional: override beta for run-0 only
 beta_run0 = 1052.8
+Lx = 800000
 lambda = 0.001
 omega_c = 0.19/27.2114
 eta_b = 0.0001 * 2
@@ -61,6 +62,24 @@ write_xyz_trajectory = true
 write_histogram = true
 write_output_client = true
 write_midpoint_snapshots = true
+
+[calculator]
+# Force/charge backend. Use "dftb" for DFTB+ or "orbmol-v2" for OrbMol-v2.
+engine = dftb
+
+[orbmol]
+# Used only when [calculator] engine = orbmol-v2.
+# Requires orb-models: pip install "orb-models>=0.7.0"
+device = cpu
+precision = float32-high
+# OrbMol-v2 requires system-level total charge and spin multiplicity.
+charge = 0.0
+spin = 1
+# OrbMol-v2 latent charges are exposed to cavOTF's dipole coupling.
+expose_experimental_charges = true
+pbc = true
+# Set to true/false to override orb-models' default compile behavior.
+# compile = true
 
 [dftb]
 # Override any keyword passed to the ASE Dftb calculator (leave unset to use defaults)

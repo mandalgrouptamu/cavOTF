@@ -52,6 +52,18 @@ DEFAULT_CALCULATOR_OPTIONS = {
 }
 
 _CALCULATOR_OPTIONS = dict(DEFAULT_CALCULATOR_OPTIONS)
+_CALCULATOR_BACKEND = "dftb"
+_ORBMOL_OPTIONS = {
+    "device": "cpu",
+    "precision": "float32-high",
+    "charge": 0.0,
+    "spin": 1,
+    "pbc": True,
+    "compile": None,
+    "expose_experimental_charges": True,
+}
+_ORBMOL_CALCULATOR = None
+_ORBMOL_CALCULATOR_KEY = None
 
 
 def set_calculator_options(overrides: dict[str, object]):
@@ -68,21 +80,116 @@ def set_calculator_options(overrides: dict[str, object]):
             merged[key] = value
     _CALCULATOR_OPTIONS = merged
 
+
+def set_calculator_backend(engine: str):
+    """Select the calculator backend used by this template."""
+
+    global _CALCULATOR_BACKEND
+    normalized = engine.strip().lower().replace("_", "-")
+    if normalized == "dftb+":
+        normalized = "dftb"
+    elif normalized in {"orbmol", "orbmol2"}:
+        normalized = "orbmol-v2"
+    if normalized not in {"dftb", "orbmol-v2"}:
+        raise ValueError(f"Unsupported calculator backend: {engine}")
+    _CALCULATOR_BACKEND = normalized
+
+
+def set_orbmol_options(overrides: dict[str, object]):
+    """Update OrbMol-v2 runtime options from configuration."""
+
+    global _ORBMOL_OPTIONS, _ORBMOL_CALCULATOR, _ORBMOL_CALCULATOR_KEY
+    merged = dict(_ORBMOL_OPTIONS)
+    for key, value in overrides.items():
+        if key in merged:
+            merged[key] = value
+    if merged != _ORBMOL_OPTIONS:
+        _ORBMOL_CALCULATOR = None
+        _ORBMOL_CALCULATOR_KEY = None
+    _ORBMOL_OPTIONS = merged
+
+
+def configure_calculator(
+    engine: str = "dftb",
+    dftb_options=None,
+    orbmol_options=None,
+):
+    """Configure the active calculator backend and its options."""
+
+    set_calculator_backend(engine)
+    if dftb_options is not None:
+        set_calculator_options(dftb_options)
+    if orbmol_options is not None:
+        set_orbmol_options(orbmol_options)
+
+
+def _orbmol_calculator():
+    global _ORBMOL_CALCULATOR, _ORBMOL_CALCULATOR_KEY
+
+    options = dict(_ORBMOL_OPTIONS)
+    key = (
+        options["device"],
+        options["precision"],
+        options["compile"],
+        options["expose_experimental_charges"],
+    )
+    if _ORBMOL_CALCULATOR is not None and _ORBMOL_CALCULATOR_KEY == key:
+        return _ORBMOL_CALCULATOR
+
+    try:
+        from orb_models.forcefield import pretrained
+        from orb_models.forcefield.inference.calculator import ORBCalculator
+    except ImportError as exc:
+        raise RuntimeError(
+            "OrbMol-v2 simulations require the optional 'orb-models' package. "
+            "Install it with 'pip install \"orb-models>=0.7.0\"' or "
+            "'pip install \"cavotf[orbmol]\"'."
+        ) from exc
+
+    model, atoms_adapter = pretrained.orbmol_v2(
+        device=options["device"],
+        precision=options["precision"],
+        compile=options["compile"],
+        expose_experimental_charges=options["expose_experimental_charges"],
+    )
+    _ORBMOL_CALCULATOR = ORBCalculator(
+        model,
+        atoms_adapter=atoms_adapter,
+        device=options["device"],
+    )
+    _ORBMOL_CALCULATOR_KEY = key
+    return _ORBMOL_CALCULATOR
+
+
+def _build_atoms(atm, coordinates, box):
+    atoms = Atoms(atm, positions=coordinates)
+    atoms.set_cell(
+        np.array(
+            [
+                [box, 0.0, 0.0],
+                [0.0, box, 0.0],
+                [0.0, 0.0, box],
+            ]
+        )
+    )
+    atoms.set_pbc(True)
+    return atoms
+
+
 def caldftb(atm, coordinates, box, force=True, charge=True):
     # proform single point DFTB calculation in periodic box and return forces and charges
-    atoms = Atoms(atm,  positions =   coordinates) # atomic structure
-    cell = np.array([[box, 0.0, 0.0],  # X-direction
-                    [0.0, box, 0.0],  # Y-direction
-                    [0.0, 0.0, box]]) # Z-direction
+    atoms = _build_atoms(atm, coordinates, box)
 
-    # Set the cell and enable periodic boundary conditions
-    atoms.set_cell(cell)  # Set the unit cell
-    atoms.set_pbc(True)   # Enable periodic boundary conditions
-
-    options = dict(_CALCULATOR_OPTIONS)
-    #options.setdefault("label", atm)
-    options["label"] = atm
-    calc = Dftb(**options)
+    if _CALCULATOR_BACKEND == "orbmol-v2":
+        atoms.info["charge"] = _ORBMOL_OPTIONS["charge"]
+        atoms.info["spin"] = _ORBMOL_OPTIONS["spin"]
+        atoms.set_pbc(bool(_ORBMOL_OPTIONS["pbc"]))
+        calc = _orbmol_calculator()
+    else:
+        options = dict(_CALCULATOR_OPTIONS)
+        #options.setdefault("label", atm)
+        options["label"] = atm
+        calc = Dftb(**options)
 
     atoms.calc = calc
     if force:
