@@ -65,6 +65,7 @@ _ORBMOL_OPTIONS = {
 }
 _ORBMOL_CALCULATOR = None
 _ORBMOL_CALCULATOR_KEY = None
+_ORBMOL_CHARGE_KEYS = ("charges", "latent_charges", "atomic_charges", "partial_charges")
 
 
 def set_calculator_options(overrides: dict[str, object]):
@@ -197,6 +198,64 @@ def _supports_keyword(func, keyword):
     return keyword in signature.parameters
 
 
+def _as_flat_numpy(value):
+    if value is None:
+        return None
+    if hasattr(value, "detach"):
+        value = value.detach().reshape(-1).cpu().numpy()
+    return np.asarray(value, dtype=float).reshape(-1)
+
+
+def _extract_charge_array(results, natoms):
+    if not isinstance(results, dict):
+        return None
+
+    for key in _ORBMOL_CHARGE_KEYS:
+        if key not in results:
+            continue
+        charges = _as_flat_numpy(results[key])
+        if charges is not None and charges.size == natoms:
+            return charges
+
+    for value in results.values():
+        charges = _extract_charge_array(value, natoms)
+        if charges is not None:
+            return charges
+
+    return None
+
+
+def _orbmol_predict(atoms, calc):
+    batch = calc.adapter.from_ase_atoms(
+        atoms=atoms,
+        max_num_neighbors=getattr(calc, "max_num_neighbors", None),
+        edge_method=getattr(calc, "edge_method", None),
+        half_supercell=getattr(calc, "half_supercell", None),
+        device=getattr(calc, "device", _ORBMOL_OPTIONS["device"]),
+    )
+    if hasattr(batch, "to"):
+        batch = batch.to(getattr(calc, "device", _ORBMOL_OPTIONS["device"]))
+    return calc.model.predict(batch)
+
+
+def _orbmol_charges(atoms, calc):
+    charges = _extract_charge_array(getattr(calc, "results", {}), len(atoms))
+    if charges is not None:
+        return charges
+
+    results = _orbmol_predict(atoms, calc)
+    charges = _extract_charge_array(results, len(atoms))
+    if charges is not None:
+        return charges
+
+    keys = ", ".join(sorted(results)) if isinstance(results, dict) else type(results).__name__
+    raise RuntimeError(
+        "OrbMol-v2 did not expose per-atom charges. "
+        f"Available prediction keys: {keys}. "
+        "cavOTF needs OrbMol-v2 latent charges for dipole coupling."
+    )
+
+
 def _build_atoms(atm, coordinates, box):
     atoms = Atoms(atm, positions=coordinates)
     atoms.set_cell(
@@ -233,7 +292,10 @@ def caldftb(atm, coordinates, box, force=True, charge=True):
         
     if charge:
         force = atoms.get_forces()
-        charge = atoms.get_charges()
+        if _CALCULATOR_BACKEND == "orbmol-v2":
+            charge = _orbmol_charges(atoms, calc)
+        else:
+            charge = atoms.get_charges()
 
     return force, charge
 
