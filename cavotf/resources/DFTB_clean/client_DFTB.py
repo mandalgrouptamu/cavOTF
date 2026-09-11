@@ -198,6 +198,7 @@ def main():
 
     derivative_interval = 5
     calculate_dipole_derivatives = True
+    derivative_method = "finite-difference"
     thermostat_cfg = None
     if args.config and load_config and apply_physics_overrides:
         try:
@@ -210,6 +211,7 @@ def main():
             apply_config_overrides(params, cfg, idx)
             derivative_interval = cfg.physics.dipole_derivative_interval
             calculate_dipole_derivatives = cfg.physics.calculate_dipole_derivatives
+            derivative_method = cfg.physics.dipole_derivative_method
             output_cfg = cfg.outputs
             if (
                 idx == "0"
@@ -365,7 +367,15 @@ def main():
 
     x0 = -(2 / params.ωc) * μj * params.ηb
     derivative_displacement = 0.01 if calculate_dipole_derivatives else False
-    dµ = getdµ(natoms, rj, μj, atm, box, dr=derivative_displacement)
+    dµ = getdµ(
+        natoms,
+        rj,
+        μj,
+        atm,
+        box,
+        dr=derivative_displacement,
+        method=derivative_method,
+    )
 
     output_format = "{0: >5d} {1: >#016.8f} {2: >#016.8f} {3: >#016.8f} {4: >#016.8f} {5: >#016.8f} {6: >#016.8f}"
     fjt = dpj(xk, fj[:natoms], dµ, μj, params, idx, t=0*dt)  # noqa: F405
@@ -402,6 +412,7 @@ def main():
         output_cfg,
         derivative_interval,
         calculate_dipole_derivatives,
+        derivative_method,
         derivative_displacement,
         thermostat_cfg,
         i,
@@ -416,7 +427,17 @@ def main():
         μj = np.sum(charges * (rj[:natoms] - Rcom))
 
         if calculate_dipole_derivatives and i % derivative_interval == 0:
-            dµ = getdµ(natoms, rj, μj, atm, box, dr=derivative_displacement)
+            dµ = getdµ(
+                natoms,
+                rj,
+                μj,
+                atm,
+                box,
+                dr=derivative_displacement,
+                method=derivative_method,
+            )
+        elif not calculate_dipole_derivatives:
+            dµ = charges
 
         fjt = dpj(xk, fj[:natoms], dµ, μj, params, idx, t=(i*dt+ dt2))  # noqa: F405
         fxt = dpk(xk, μj, params, idx, t=(i*dt+ dt2))  # noqa: F405
@@ -505,6 +526,7 @@ def main():
             output_cfg,
             derivative_interval,
             calculate_dipole_derivatives,
+            derivative_method,
             derivative_displacement,
             thermostat_cfg,
             i,

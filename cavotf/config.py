@@ -48,6 +48,29 @@ def _parse_float(value: str) -> float:
             raise ValueError(f"Invalid float expression: {value}") from exc
 
 
+def _parse_dipole_derivative_method(value: str) -> str:
+    normalized = value.strip().lower().replace("_", "-")
+    aliases = {
+        "fd": "finite-difference",
+        "finite-difference": "finite-difference",
+        "finite-diff": "finite-difference",
+        "numerical": "finite-difference",
+        "charges": "charges",
+        "charge": "charges",
+        "static-charges": "charges",
+        "autograd": "autograd",
+        "auto-grad": "autograd",
+        "analytical": "autograd",
+        "analytic": "autograd",
+    }
+    if normalized not in aliases:
+        raise ValueError(
+            "Invalid dipole_derivative_method: "
+            f"{value}. Choose charges, finite-difference, or autograd."
+        )
+    return aliases[normalized]
+
+
 @dataclasses.dataclass
 class GeneralConfig:
     # General settings for the simulation.
@@ -84,6 +107,7 @@ class PhysicsConfig:
     thermostat_BetaScale: float = 0.75
     thermostat_reassign_particles: int = 16
     calculate_dipole_derivatives: bool = True
+    dipole_derivative_method: str = "finite-difference"
     dipole_derivative_interval: int = 10
     thermal_steps: int = 1000
     omega_l:float = 0.0069823
@@ -397,6 +421,9 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
     thermostat_BetaScale = _parse_float(section.get("thermostat_BetaScale", "0.75"))
     thermostat_reassign_particles = int(section.get("thermostat_reassign_particles", 16))
     calculate_dipole_derivatives = _parse_bool(section.get("calculate_dipole_derivatives", "true"))
+    dipole_derivative_method = _parse_dipole_derivative_method(
+        section.get("dipole_derivative_method", "finite-difference")
+    )
     dipole_derivative_interval = int(section.get("dipole_derivative_interval", 10))
     thermal_steps = int(section.get("thermal_steps", 1000))
     omega_l = _parse_float(section.get("omega_l", "0.00698236768")) 
@@ -423,6 +450,7 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
         thermostat_BetaScale=thermostat_BetaScale,
         thermostat_reassign_particles=thermostat_reassign_particles,
         calculate_dipole_derivatives=calculate_dipole_derivatives,
+        dipole_derivative_method=dipole_derivative_method,
         dipole_derivative_interval=dipole_derivative_interval,
         thermal_steps=thermal_steps,
         omega_l = omega_l,

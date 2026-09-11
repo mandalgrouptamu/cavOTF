@@ -23,6 +23,7 @@ thermostat_type = andersen
 thermostat_steps = 250
 thermostat_reassign_particles = 16
 calculate_dipole_derivatives = false
+dipole_derivative_method = charges
 dipole_derivative_interval = 5
 thermal_steps = 10000
 

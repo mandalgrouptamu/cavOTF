@@ -111,7 +111,7 @@ Once installed, you can use the following commands:
 The `input.txt.example` file provides an example configuration, including all supported keys. Key sections include:
 
 - **[general]** — Specifies the geometry path, initial coordinate/velocity filenames and optional overrides for bundled `DFTB_clean` templates. Modifications to the `DFTB_clean` folder should be done cautiously.
-- **[physics]** — Defines the number of clients (`nk`), cavity parameters (`beta`, `lambda`, `omega_c`, `eta_b`), thermostat controls, dipole derivative options, and thermalization steps for cavity initialization.
+- **[physics]** — Defines the number of clients (`nk`), cavity parameters (`beta`, `lambda`, `omega_c`, `eta_b`), thermostat controls, dipole derivative options (`charges`, `finite-difference`, or OrbMol-v2 `autograd`), and thermalization steps for cavity initialization.
 - **[outputs]** — Controls for logfile and results generation, k-space tracking, and client-side outputs such as `qt.dat` and trajectory histograms.
 - **[calculator]** — Selects the force/charge backend. The default is `engine = dftb`; use `engine = orbmol-v2` to run with OrbMol-v2.
 - **[orbmol]** — OrbMol-v2 runtime settings such as `device`, `precision`, total `charge`, and spin multiplicity. OrbMol-v2 requires the optional `orb-models` package and cavOTF uses its exposed latent charges for dipole coupling.

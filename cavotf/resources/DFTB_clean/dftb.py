@@ -232,6 +232,11 @@ def _extract_charge_array(results, natoms):
 
 
 def _orbmol_predict(atoms, calc):
+    batch = _orbmol_batch(atoms, calc)
+    return calc.model.predict(batch)
+
+
+def _orbmol_batch(atoms, calc):
     batch = calc.adapter.from_ase_atoms(
         atoms=atoms,
         max_num_neighbors=getattr(calc, "max_num_neighbors", None),
@@ -241,7 +246,7 @@ def _orbmol_predict(atoms, calc):
     )
     if hasattr(batch, "to"):
         batch = batch.to(getattr(calc, "device", _ORBMOL_OPTIONS["device"]))
-    return calc.model.predict(batch)
+    return batch
 
 
 def _orbmol_predict_latent_charges(atoms, calc):
@@ -250,20 +255,54 @@ def _orbmol_predict_latent_charges(atoms, calc):
     if "latent_charges" not in heads or not hasattr(model, "model"):
         return None
 
-    batch = calc.adapter.from_ase_atoms(
-        atoms=atoms,
-        max_num_neighbors=getattr(calc, "max_num_neighbors", None),
-        edge_method=getattr(calc, "edge_method", None),
-        half_supercell=getattr(calc, "half_supercell", None),
-        device=getattr(calc, "device", _ORBMOL_OPTIONS["device"]),
-    )
-    if hasattr(batch, "to"):
-        batch = batch.to(getattr(calc, "device", _ORBMOL_OPTIONS["device"]))
-
+    batch = _orbmol_batch(atoms, calc)
     base_output = model.model(batch)
     node_features = base_output["node_features"]
     charges = heads["latent_charges"](node_features, batch)
     return _as_flat_numpy(charges)
+
+
+def _orbmol_autograd_dipole_gradient(atoms, calc):
+    try:
+        import torch
+    except ImportError as exc:
+        raise RuntimeError("OrbMol autograd dipole gradients require PyTorch.") from exc
+
+    model = calc.model
+    heads = getattr(model, "heads", {})
+    if "latent_charges" not in heads or not hasattr(model, "model"):
+        raise RuntimeError(
+            "OrbMol-v2 autograd dipole gradients require a latent_charges head."
+        )
+
+    with torch.enable_grad():
+        batch = _orbmol_batch(atoms, calc)
+        if not hasattr(batch, "compute_differentiable_edge_vectors"):
+            raise RuntimeError(
+                "OrbMol-v2 autograd dipole gradients require differentiable edge vectors."
+            )
+        vectors, stress_displacement, generator = batch.compute_differentiable_edge_vectors(
+            use_stress_displacement=False,
+            use_rotation=False,
+        )
+        if stress_displacement is not None:
+            batch.system_features["stress_displacement"] = stress_displacement
+        if generator is not None:
+            batch.system_features["generator"] = generator
+        batch.edge_features["vectors"] = vectors
+
+        base_output = model.model(batch)
+        charges = heads["latent_charges"](base_output["node_features"], batch).reshape(-1)
+        positions = batch.node_features["positions"]
+        dipole_x = torch.sum(charges * positions[:, 0])
+        gradient = torch.autograd.grad(
+            dipole_x,
+            positions,
+            retain_graph=False,
+            create_graph=False,
+            allow_unused=False,
+        )[0]
+    return _as_flat_numpy(gradient[:, 0])
 
 
 def _orbmol_charges(atoms, calc):
@@ -355,18 +394,41 @@ def getCharges(rj, natoms, atm, box):
     _, charges = caldftb(atm,coordinates/bhr,box, True, True)
     return charges
 
-def getdµ(natoms, rj, μj, atm, box, dr=0.01):
+def getdµ(natoms, rj, μj, atm, box, dr=0.01, method=None):
         """Forward finite difference to calculate the dipole derivative
           If dr is False it will return charges instead of dipole derivative.
         """
-        if not dr:
+        method = method or ("finite-difference" if dr else "charges")
+        method = method.strip().lower().replace("_", "-")
+        if method in {"charge", "charges", "static-charges"} or not dr:
             return getCharges(rj, natoms, atm, box)
-        else:
-            dµ = np.zeros(natoms) # initialize the dipole derivative
-            for j in range(natoms):
-                    rj2 = rj * 1.0
-                    rj2[j] += dr
-                    charges2 = getCharges(rj2, natoms, atm, box)
-                    μ2 = np.sum(charges2 * (rj2[:natoms]))
-                    dµ[j] = (μ2-μj)/dr
+        if method in {"autograd", "auto-grad", "analytical", "analytic"}:
+            if _CALCULATOR_BACKEND != "orbmol-v2":
+                raise RuntimeError(
+                    "dipole_derivative_method=autograd is only available with "
+                    "calculator engine orbmol-v2."
+                )
+            bhr = 1.8897259886
+            rxj = rj[:natoms]
+            ryj = rj[natoms:2*natoms]
+            rzj = rj[2*natoms:3*natoms]
+            coordinates = np.column_stack((rxj, ryj, rzj))
+            atoms = _build_atoms(atm, coordinates/bhr, box)
+            atoms.info["charge"] = _ORBMOL_OPTIONS["charge"]
+            atoms.info["spin"] = _ORBMOL_OPTIONS["spin"]
+            atoms.set_pbc(bool(_ORBMOL_OPTIONS["pbc"]))
+            return _orbmol_autograd_dipole_gradient(atoms, _orbmol_calculator())
+        if method not in {"fd", "finite-difference", "finite-diff", "numerical"}:
+            raise ValueError(
+                "Unknown dipole derivative method: "
+                f"{method}. Choose charges, finite-difference, or autograd."
+            )
+
+        dµ = np.zeros(natoms) # initialize the dipole derivative
+        for j in range(natoms):
+                rj2 = rj * 1.0
+                rj2[j] += dr
+                charges2 = getCharges(rj2, natoms, atm, box)
+                μ2 = np.sum(charges2 * (rj2[:natoms]))
+                dµ[j] = (μ2-μj)/dr
         return dµ

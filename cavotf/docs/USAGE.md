@@ -27,7 +27,7 @@ The CLI defined in `cavotf/cli.py` exposes two subcommands:
 - `nk`: number of trajectories/clients to spawn; must not exceed the number of geometry subfolders present under `geometry_path`.
 - `beta`, `lambda`, `omega_c`, `eta_b`: cavity parameters forwarded into the bundled parameter object.
 - Thermostat options: same meanings as in `[general]`; can be overridden per-physics section.
-- `calculate_dipole_derivatives` and `dipole_derivative_interval`: control whether dipole derivatives are computed and how frequently.
+- `calculate_dipole_derivatives`, `dipole_derivative_method`, and `dipole_derivative_interval`: control whether dipole derivatives are computed, how they are computed, and how frequently. Methods are `charges`, `finite-difference`, and `autograd`; `autograd` is only available with OrbMol-v2.
 - `thermal_steps`: number of warmup steps used when initializing cavity coordinates.
 
 ### [outputs]
