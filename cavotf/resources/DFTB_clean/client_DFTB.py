@@ -25,7 +25,7 @@ import subprocess
 import numpy as np
 from ase import Atoms
 from ase.io import write
-from dftb import configure_calculator, getForcesCharges, getCharges, getdµ
+from dftb import cell_lengths, configure_calculator, getForcesCharges, getCharges, getdµ
 from funcLM import *  # noqa: F403,
 import re
 
@@ -259,7 +259,7 @@ def main():
     
         atoms = Atoms(atm, positions=coordinates / bhr)
         mass = atoms.get_masses() * 1822.8884
-        atoms.set_cell([box, box, box])
+        atoms.set_cell(cell_lengths(box))
         atoms.set_pbc(True)
     
         masses = np.concatenate((mass, mass, mass))
@@ -282,7 +282,7 @@ def main():
         atoms = Atoms(atm, positions=coordinates / bhr)
         mass = atoms.get_masses() * 1822.8884
         box = params.box
-        atoms.set_cell([box, box, box])
+        atoms.set_cell(cell_lengths(box))
         atoms.set_pbc(True)
         px, py, pz = vx * mass, vy * mass, vz * mass
     

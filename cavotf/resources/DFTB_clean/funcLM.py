@@ -103,7 +103,7 @@ class param:
         self.β  = physics.beta #* (300.0/200.0)
         self.λ = physics.lambda_
         self.natoms = getattr(physics, "natoms", 99) # number of atoms in the MD simulation
-        self.box = 10.0 # size of the periodic box
+        self.box = getattr(physics, "cell", (10.0, 10.0, 10.0)) # lengths in Angstrom
         self.c = 137.0 
 
         totaltime    = 6000   # total simulation time in fs

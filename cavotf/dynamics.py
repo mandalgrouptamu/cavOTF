@@ -59,6 +59,7 @@ def apply_physics_overrides(param_obj, physics, beta: Optional[float] = None) ->
         "gl_n_activem": physics.gl_n_activem,
         "toff_lm": physics.toff_lm,
         "natoms": physics.natoms,
+        "box": getattr(physics, "cell", (10.0, 10.0, 10.0)),
         "Lx": physics.Lx,
     }
     for key, value in overrides.items():

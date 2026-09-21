@@ -512,17 +512,19 @@ def _orbmol_charges(atoms, calc):
     )
 
 
+def cell_lengths(box):
+    """Return orthorhombic lengths in Angstrom; accept legacy cubic scalars."""
+    lengths = np.asarray(box, dtype=float)
+    if lengths.ndim == 0:
+        lengths = np.repeat(lengths, 3)
+    if lengths.shape != (3,) or not np.all(np.isfinite(lengths)) or np.any(lengths <= 0):
+        raise ValueError("Cell requires a positive scalar or three finite positive lengths in Angstrom")
+    return lengths
+
+
 def _build_atoms(atm, coordinates, box):
     atoms = Atoms(atm, positions=coordinates)
-    atoms.set_cell(
-        np.array(
-            [
-                [box, 0.0, 0.0],
-                [0.0, box, 0.0],
-                [0.0, 0.0, box],
-            ]
-        )
-    )
+    atoms.set_cell(cell_lengths(box))
     atoms.set_pbc(True)
     return atoms
 

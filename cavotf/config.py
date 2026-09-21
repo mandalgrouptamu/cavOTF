@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import math
 import configparser
 import dataclasses
 import logging
@@ -118,6 +119,7 @@ class PhysicsConfig:
     gl_n_activem: int = 0
     toff_lm:float = 10000000
     natoms:int = 99
+    cell: tuple[float, float, float] = (10.0, 10.0, 10.0)
     
 
 
@@ -478,6 +480,9 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
     gl_n_activem = int(section.get("gl_n_activem", 5))
     toff_lm = _parse_float(section.get("toff_lm", "10000000"))
     natoms = int(section.get("natoms", 99))
+    cell = tuple(float(v) for v in section.get("cell", "10, 10, 10").replace(",", " ").split())
+    if len(cell) != 3 or any(not math.isfinite(v) or v <= 0 for v in cell):
+        raise ValueError("[physics] cell requires three finite positive lengths in Angstrom")
     
 
     return PhysicsConfig(
@@ -505,6 +510,7 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
         gl_n_activem=gl_n_activem,
         toff_lm=toff_lm,
         natoms=natoms,
+        cell=cell,
 
     )
 

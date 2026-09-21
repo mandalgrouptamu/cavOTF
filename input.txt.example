@@ -16,6 +16,8 @@ collision_frequency = 0.001
 thermostat_reassign_particles = 99
 
 [physics]
+# Orthorhombic molecular cell lengths in Angstrom (default 10, 10, 10)
+cell = 10, 10, 10
 # Number of trajectories/clients
 nk = 81
 beta = 1052.8

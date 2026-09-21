@@ -146,3 +146,24 @@ Time scaling with number of atoms
 **Authors:**  
 Sachith Wickramasinghe, Amir H. Amini, Arkajit Mandal  
 November 2025, Chemistry Department, Texas A&M University
+
+### Molecular cell
+
+Set `cell` in `[physics]` to three positive orthorhombic lengths in Angstrom, separated by commas or spaces. The default is `10, 10, 10`. This is independent of the cavity length `Lx`. For the 960-atom ice system:
+
+```ini
+[physics]
+natoms = 960
+cell = 78.228387655643715, 14.707145294364102, 9.036518515423753
+
+[calculator]
+engine = aimnet2
+
+[aimnet2]
+pbc = true
+
+[dftb]
+label = O320H640
+```
+
+The legacy `label` supplies the atom composition even with AIMNet2. Keep your other input settings. Use the updated built-in template; old custom templates or existing generated run directories must be updated or regenerated. Triclinic cells are not supported by this option.

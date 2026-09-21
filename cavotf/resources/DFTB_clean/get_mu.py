@@ -18,7 +18,7 @@ import numpy as np
 from ase import Atoms
 from ase.io import write
 
-from dftb import configure_calculator, getForcesCharges, getdµ
+from dftb import cell_lengths, configure_calculator, getForcesCharges, getdµ
 from funcLM import param
 
 try:
@@ -91,7 +91,7 @@ def main() -> None:
     atoms = Atoms(atm_symbols, positions=coordinates / bhr)
     mass = atoms.get_masses() * 1822.8884
     box = params.box
-    atoms.set_cell([box, box, box])
+    atoms.set_cell(cell_lengths(box))
     atoms.set_pbc(True)
 
     coordinates = atoms.get_positions(wrap=False) * bhr
