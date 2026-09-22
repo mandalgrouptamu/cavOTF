@@ -24,6 +24,8 @@ The CLI defined in `cavotf/cli.py` exposes two subcommands:
 - Thermostat settings (`use_thermostat`, `thermostat_type`, `thermostat_steps`, `collision_frequency`, `thermostat_reassign_particles`) mirror the defaults used in the packaged templates.
 
 ### [physics]
+
+- `totaltime`: production simulation duration in femtoseconds (default `6000`, or 6 ps). The bundled timestep remains 0.3 fs, giving 20,000 steps by default. Nonmultiples are rounded down to whole steps; the duration must cover at least one step. This is separate from cavity `thermal_steps` and scheduler `walltime`. Set it before preparing a new run; editing it does not change running jobs.
 - `nk`: number of trajectories/clients to spawn; must not exceed the number of geometry subfolders present under `geometry_path`.
 - `beta`, `lambda`, `omega_c`, `eta_b`: cavity parameters forwarded into the bundled parameter object.
 - Thermostat options: same meanings as in `[general]`; can be overridden per-physics section.

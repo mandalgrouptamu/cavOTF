@@ -21,6 +21,7 @@ from numpy.random import normal as gran
 from scipy.fft import fft, ifft
 
 from .config import Config
+from .timing import ATOMIC_TIME_PER_FS, steps_for_duration
 
 LOGGER = logging.getLogger(__name__)
 
@@ -64,6 +65,11 @@ def apply_physics_overrides(param_obj, physics, beta: Optional[float] = None) ->
     }
     for key, value in overrides.items():
         setattr(param_obj, key, value)
+
+    param_obj.totaltime = getattr(physics, "totaltime", 6000.0)
+    param_obj.steps = steps_for_duration(
+        param_obj.totaltime, param_obj.dt / ATOMIC_TIME_PER_FS
+    )
 
     _recompute_mode_grid(param_obj)
 

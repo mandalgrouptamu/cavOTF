@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Optional
 
 from .resources import default_template_dir
+from .timing import steps_for_duration
 
 LOGGER = logging.getLogger(__name__)
 
@@ -120,6 +121,7 @@ class PhysicsConfig:
     toff_lm:float = 10000000
     natoms:int = 99
     cell: tuple[float, float, float] = (10.0, 10.0, 10.0)
+    totaltime: float = 6000.0  # production simulation duration in fs
     
 
 
@@ -472,6 +474,8 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
     )
     dipole_derivative_interval = int(section.get("dipole_derivative_interval", 10))
     thermal_steps = int(section.get("thermal_steps", 1000))
+    totaltime = _parse_float(section.get("totaltime", "6000").split("#", 1)[0].strip())
+    steps_for_duration(totaltime)
     omega_l = _parse_float(section.get("omega_l", "0.00698236768")) 
     gl_val = _parse_float(section.get("gl_val", "0.005")) 
     gl_n_active = int(section.get("gl_n_active", 5))
@@ -502,6 +506,7 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
         dipole_derivative_method=dipole_derivative_method,
         dipole_derivative_interval=dipole_derivative_interval,
         thermal_steps=thermal_steps,
+        totaltime=totaltime,
         omega_l = omega_l,
         gl_val=gl_val,
         gl_n_active=gl_n_active,

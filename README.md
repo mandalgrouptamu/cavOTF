@@ -153,6 +153,7 @@ Set `cell` in `[physics]` to three positive orthorhombic lengths in Angstrom, se
 
 ```ini
 [physics]
+totaltime = 6000   # production simulation time in fs (6 ps)
 natoms = 960
 cell = 78.228387655643715, 14.707145294364102, 9.036518515423753
 
