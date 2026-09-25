@@ -25,6 +25,8 @@ import subprocess
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from cavotf.timing import ATOMIC_TIME_PER_FS
+from cavotf.trajectory import write_charge_frame
 from dftb import cell_lengths, configure_calculator, getForcesCharges, getCharges, getdµ
 from funcLM import *  # noqa: F403,
 import re
@@ -484,7 +486,13 @@ def main():
             coordinates = np.column_stack((rxj, ryj, rzj))
             atoms.set_positions(coordinates / bhr)
             atoms.set_positions(atoms.get_positions(wrap=False))
-            write("WaterMD_Cavity.xyz", atoms, format="xyz", append=True)
+            write_charge_frame(
+                "WaterMD_Cavity.xyz",
+                atoms,
+                charges,
+                step=i + 1,
+                time_fs=(i + 1) * dt / ATOMIC_TIME_PER_FS,
+            )
             print("Step xyz ", i + 1)
 
         return rj, pj, xk, pk, fj, μj, dµ, f

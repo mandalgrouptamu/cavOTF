@@ -127,6 +127,40 @@ The `input.txt.example` file provides an example configuration, including all su
 - **[dftb]** — Override ASE DFTB+ calculator settings. Set values to `off` or `none` to omit default lines. The provided defaults are configured for a 99-atom water simulation, so modify these as needed.
 - **[hpc]** — Slurm integration details, including CPUs per task, partition/account, DFTB+ prefix/command, sbatch template path, walltime, and memory requirements. Ensure sufficient memory allocation to prevent out-of-memory (OOM) issues.
 
+## Atomic charges in the trajectory
+
+When `write_xyz_trajectory = true`, the bundled MD client appends extended XYZ
+frames to `WaterMD_Cavity.xyz`. Each atomic row contains `element x y z charge`,
+with unwrapped coordinates in Å and the calculator's atomic charge in units of
+the elementary charge. The header includes the cell, PBC flags, MD `step`, and
+`time_fs`. With `engine = aimnet2`, these are the same AIMNet2 charges used to
+calculate the corresponding `mu` in `qt.out`; no extra model evaluations are
+performed. Other backends also write their already-computed charges.
+
+Read the charges and reconstruct the recorded, center-of-mass-referenced dipole:
+
+```python
+import numpy as np
+from ase.io import iread
+
+for frame in iread("WaterMD_Cavity.xyz", format="extxyz"):
+    q = frame.get_charges()
+    x = frame.positions[:, 0] * 1.8897259886  # Å -> bohr, as in the MD client
+    xcom = np.average(x, weights=frame.get_masses())
+    mu_x = np.sum(q * (x - xcom))            # e * bohr
+    print(frame.info["step"], frame.info["time_fs"], mu_x)
+```
+
+Match frames to `qt.out` using `step`, rather than the XYZ frame index. Snapshot
+frequency still follows `[physics] dipole_derivative_interval`: `1` saves every
+MD step, including when `calculate_dipole_derivatives = false`. Increasing the
+interval reduces output size but also reduces the sampling rate available for
+charge analysis. Existing frames are not rewritten; extending an old plain-XYZ
+trajectory appends charge-bearing frames, but its older frames have no charges.
+Readers that assume a blank comment line or exactly four columns must be updated
+to accept extended XYZ. The initialization-only `coordinates.xyz` remains plain
+XYZ.
+
 <!-- Refer to `docs/USAGE.md` for a more detailed walkthrough of how these settings are parsed and utilized throughout the workflow. -->
 
 <!-- ## Bundled Resources
