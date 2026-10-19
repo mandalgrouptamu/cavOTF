@@ -40,7 +40,7 @@ def validate_workflow(config: Config) -> None:
     if config.hpc.run_get_mu:
         conf_files = (get_mu_conf if isinstance(get_mu_conf, list)else [get_mu_conf])
         for i, conf_path in enumerate(conf_files):
-            ntask = min(200, len(run_dirs) - 200 * i)
+            ntask = min(200, nworkers - 200 * i)
             script_text = render_sbatch(config, conf_path, job_name="getMU", ntasks=ntask)
             LOGGER.info("Would submit get_mu sbatch script:\n%s", script_text)
 
@@ -74,13 +74,13 @@ def run_workflow(config: Config, extend: bool = False) -> None:
         if config.hpc.run_get_mu:
             if isinstance(get_mu_conf, list):
                 for i in range(len(get_mu_conf)):
-                    ntask = min(200, len(run_dirs) - 200 * i)
+                    ntask = min(200, nworkers - 200 * i)
                     script_text = render_sbatch(config, get_mu_conf[i], job_name="getMU", ntasks=ntask)
                     script_path = write_sbatch(script_text, config.path.parent / f"get_mu_{i}.sh")
                     submit_job(script_path, dry_run=False)
         
             else:
-                script_text = render_sbatch(config, get_mu_conf, job_name="getMU", ntasks=len(run_dirs))
+                script_text = render_sbatch(config, get_mu_conf, job_name="getMU", ntasks=nworkers)
                 script_path = write_sbatch(script_text, config.path.parent / "get_mu.sh")
                 submit_job(script_path, dry_run=False)
             _wait_for_dipoles(run_dirs)
