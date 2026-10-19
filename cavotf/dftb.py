@@ -36,22 +36,40 @@ def write_conf(commands: Iterable[str], path: Path, dry_run: bool = False) -> Pa
 
 
 def prepare_get_mu(config: Config, run_dirs: List[Path], dry_run: bool = False) -> Path:
-    # Generate the get_mu multiprog file.
+    # Generate one initialization command per group of boxes.
     base = config.path.parent
     script = config.general.clean_template_dir / "get_mu.py"
-    config_arg = f"--config {config.path}"
-    commands = [f"python {script} --workdir {run_dir} {config_arg}" for run_dir in run_dirs]
+    boxes_per_worker = getattr(config.hpc, "boxes_per_worker", 1)
+
+    if (not isinstance(boxes_per_worker, int) or isinstance(boxes_per_worker, bool) or boxes_per_worker < 1):
+        raise ValueError("boxes_per_worker must be a positive integer")
+
+    commands = []
+
+    for first in range(0, len(run_dirs), boxes_per_worker):
+        group = run_dirs[first:first + boxes_per_worker]
+
+        if boxes_per_worker == 1:
+            command = ["python", str(script),"--workdir", str(group[0]),]
+        else:
+            command = ["python", str(script),"--workdirs", *map(str, group),]
+
+        command.extend(["--config", str(config.path)])
+        commands.append(shlex.join(command))
+
+    # Keep the limit of 200 worker commands per submitted job.
     if len(commands) > 200:
         nc = len(commands)
         nfiles = (nc + 199) // 200
         conf_list = []
+
         for n in range(nfiles):
-            prefixed = build_multiprog_commands(commands[n*200:(n+1)*200])
-            conf_list.append(write_conf(prefixed, base / f"get_mu{n}.conf", dry_run=dry_run))
+            prefixed = build_multiprog_commands(commands[n * 200:(n + 1) * 200])
+            conf_list.append(write_conf(prefixed, base / f"get_mu{n}.conf", dry_run=dry_run,))
         return conf_list
-    else:
-        prefixed = build_multiprog_commands(commands)
-        return write_conf(prefixed, base / "get_mu.conf", dry_run=dry_run)
+
+    prefixed = build_multiprog_commands(commands)
+    return write_conf(prefixed, base / "get_mu.conf", dry_run=dry_run)
 
 
 def prepare_run(config: Config,run_dirs: List[Path], dry_run: bool = False, extend: bool = False,) -> Path:
