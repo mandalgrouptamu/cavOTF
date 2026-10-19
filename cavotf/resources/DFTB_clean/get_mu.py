@@ -52,15 +52,17 @@ def apply_config_overrides(params: param, config_path: pathlib.Path | None) -> N
         orbmol_options=vars(cfg.orbmol),
         aimnet2_options=vars(cfg.aimnet2),
     )
-
-
-def main() -> None:
+    
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--workdir", type=str, default=None, help="Directory containing initXYZ.dat and initPxPyPz.dat")
+    directories = parser.add_mutually_exclusive_group()
+    directories.add_argument("--workdir", type=str, default=None, help="Directory containing initXYZ.dat and initPxPyPz.dat")
+    directories.add_argument("--workdirs", type=str, nargs="+", default=None,help="Box directories to process one after another")
     parser.add_argument("--config", type=str, default=None, help="Path to cavotf input.txt")
-    parser.add_argument("--atm-symbols", type=str, default=ATM_SYMBOLS, help="Atomic symbols for the system (e.g., O33H66)")
-    args = parser.parse_args()
+    parser.add_argument("--atm-symbols", type=str, default=ATM_SYMBOLS, help="Atomic symbols for the system")
+    return parser.parse_args(argv)
 
+def calculate_box(args) -> None:
     workdir = pathlib.Path(args.workdir) if args.workdir else pathlib.Path.cwd()
     os.chdir(workdir)
 
@@ -108,6 +110,26 @@ def main() -> None:
 
     np.savetxt("dmu.dat", [µj], fmt="%.6f")
     print(f"Completed in {time.time() - t0:.2f} s")
+    
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    starting_dir = pathlib.Path.cwd()
+
+    # Resolve paths before changing into any box directory.
+    workdirs = args.workdirs or [args.workdir or str(starting_dir)]
+    workdirs = [pathlib.Path(path).resolve() for path in workdirs]
+
+    if args.config:
+        args.config = str(pathlib.Path(args.config).resolve())
+
+    try:
+        for index, workdir in enumerate(workdirs, start=1):
+            box_args = argparse.Namespace(**vars(args))
+            box_args.workdir = str(workdir)
+            print(f"[get_mu] Box {index}/{len(workdirs)}: {workdir}", flush=True)
+            calculate_box(box_args)
+    finally:
+        os.chdir(starting_dir)
 
 
 if __name__ == "__main__":
