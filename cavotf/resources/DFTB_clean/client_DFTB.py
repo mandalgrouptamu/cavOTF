@@ -169,27 +169,25 @@ def parse_args(argv=None):
     parser.add_argument("--config", type=str, default=None, help="Path to cavotf input.txt")
     parser.add_argument("--atm-symbols", type=str, default="O33H66", help="Atomic symbols for the system")
     parser.add_argument("--extend", action="store_true", help="Continue from midpoint.dat")
+    parser.add_argument("--indices", type=int, nargs="+", default=None)
+    parser.add_argument("--workdirs", type=str, nargs="+", default=None)
     return parser.parse_args(argv)
     
-def simulate_box(args):
-    workdir = pathlib.Path(args.workdir) if args.workdir else pathlib.Path.cwd()
-    os.chdir(workdir)
-    base_dir = pathlib.Path(args.base) if args.base else workdir.parent
-    file_path = pathlib.Path(base_dir / "server_hostname.txt")
-    file_to_check = str(file_path) 
-    print(f"Waiting for {file_to_check} to appear...")
-    # Loop indefinitely until the break condition is met
+def wait_for_server(base_dir):
+    file_path = pathlib.Path(base_dir) / "server_hostname.txt"
+
     while True:
-        result = subprocess.run(["ls", "-l"], capture_output=True, text=True)
-        if len(glob.glob(file_to_check)) != 0:
-            print(f"Found {file_to_check}. Moving on to the next step.")
-            break
-        time.sleep(5) # Wait before the next check
-
-    with open(base_dir / "server_hostname.txt", "r") as fob:
-        host = fob.readline().strip()
-        port = int(fob.readline().strip())
-
+        try:
+            host, port = file_path.read_text().splitlines()[:2]
+            return host.strip(), int(port)
+        except (OSError, ValueError):
+            time.sleep(1)
+            
+def simulate_box(args):
+    workdir = pathlib.Path(args.workdir or pathlib.Path.cwd()).resolve()
+    os.chdir(workdir)
+    
+    
     idx = args.idx
     output_cfg = _default_output_config()
     #params = param(physics = cfg.physics)
@@ -227,7 +225,7 @@ def simulate_box(args):
             print(f"Warning: failed to apply config overrides: {exc}")
             
 
-    time.sleep(30)
+    # time.sleep(30)
 
     t0 = time.time()
     bhr = 1.8897259886
@@ -499,16 +497,24 @@ def simulate_box(args):
     sleeptime = 1.5
     loglevel = 2
 
+    # Pause with the initial state.
+    dat = {
+        "q": q,
+        "p": p,
+        "idx": idx,
+        "killed": False,
+        "step": i_start,
+    }
+    reply = yield dict(dat)
+
     for i in range(i_start, i_start + steps):
-        dat = {"q": q, "p": p, "idx": idx, "killed": False, "step": i}
-        reply = json.loads(comm(dat, host, port))
         globalStep = reply["step"]
 
         while reply["step"] < i:
             time.sleep(sleeptime)
             if loglevel >= 1:
                 print(f" Waiting..... (Server {globalStep} | Client {i})")
-            reply = json.loads(comm(dat, host, port))
+            reply = yield dict(dat)
             globalStep = reply["step"]
 
         q = reply["q"]
@@ -537,24 +543,156 @@ def simulate_box(args):
             thermostat_cfg,
             i,
         )
+
+        # Pause with the state after this MD step.
         dat["step"] = i + 1
         dat["q"] = xk[0]
         dat["p"] = pk[0]
-        reply = json.loads(comm(dat, host, port))
-        globalStep = reply["step"]
+        reply = yield dict(dat)
 
     dat["killed"] = True
     dat["step"] = i_start + steps
     dat["q"] = xk[0]
     dat["p"] = pk[0]
-    comm(dat, host, port)
 
     if output_cfg.write_output_client and f:
         f.close()
 
+    yield dict(dat)
+    
+def run_group(box_args, exchange):
+    """Advance one step per box, then exchange one batch."""
+    if not box_args:
+        raise ValueError("A worker needs at least one box")
+
+    previous_dir = pathlib.Path.cwd()
+    simulations = [simulate_box(args) for args in box_args]
+
+    try:
+        # Initialize each box and collect its first message.
+        messages = []
+        for args, simulation in zip(box_args, simulations):
+            os.chdir(args.workdir)
+            messages.append(next(simulation))
+
+        while True:
+            # Every box must be at the same synchronization point.
+            steps = {message["step"] for message in messages}
+            finished = {message["killed"] for message in messages}
+
+            if len(steps) != 1 or len(finished) != 1:
+                raise ValueError("All boxes must reach the same step together")
+
+            # Collect all boxes into one message.
+            payload = {
+                "indices": [int(message["idx"]) for message in messages],
+                "q": [float(message["q"]) for message in messages],
+                "p": [float(message["p"]) for message in messages],
+                "step": messages[0]["step"],
+                "killed": messages[0]["killed"],
+            }
+
+            reply = exchange(payload)
+
+            if not reply.get("ok"):
+                raise RuntimeError(
+                    reply.get("error", "Batch exchange failed"))
+            if reply["step"] != payload["step"]:
+                raise RuntimeError("Server returned a different step")
+
+            if payload["killed"]:
+                return
+
+            if (len(reply["q"]) != len(simulations)
+                or len(reply["p"]) != len(simulations)):
+                raise RuntimeError("Server returned the wrong number of box values")
+
+            # Give each box its reply and advance it one step.
+            next_messages = []
+
+            for position, (args, simulation) in enumerate(
+                zip(box_args, simulations)):
+                local_reply = {
+                    "ok": True,
+                    "step": reply["step"],
+                    "q": reply["q"][position],
+                    "p": reply["p"][position],
+                }
+
+                os.chdir(args.workdir)
+                next_messages.append(simulation.send(local_reply))
+            messages = next_messages
+
+    finally:
+        try:
+            for args, simulation in zip(box_args, simulations):
+                os.chdir(args.workdir)
+                simulation.close()
+        finally:
+            os.chdir(previous_dir)
+
+
 def main():
     args = parse_args()
-    simulate_box(args)
+    box_args = None
+
+    # Check the arguments before waiting for the server.
+    if args.indices is not None:
+        if not args.workdirs or len(args.indices) != len(args.workdirs):
+            raise ValueError("Provide one work directory per box index")
+
+        if (len(set(args.indices)) != len(args.indices) or any(i < 0 for i in args.indices)):
+            raise ValueError("Box indices must be distinct and nonnegative")
+
+        if args.base is None or args.config is None:
+            raise ValueError("Grouped workers require --base and --config")
+
+    elif args.workdirs is not None:
+        raise ValueError("--workdirs requires --indices")
+
+    workdir = pathlib.Path(args.workdir or pathlib.Path.cwd()).resolve()
+    base_dir = pathlib.Path(args.base).resolve() if args.base else workdir.parent
+
+    if args.config is not None:
+        args.config = str(pathlib.Path(args.config).resolve())
+
+    # Prepare separate settings for each box.
+    if args.indices is not None:
+        box_args = []
+
+        for idx, directory in zip(args.indices, args.workdirs):
+            local_args = argparse.Namespace(**vars(args))
+            local_args.idx = str(idx)
+            local_args.workdir = str(pathlib.Path(directory).resolve())
+            box_args.append(local_args)
+
+    host, port = wait_for_server(base_dir)
+    time.sleep(30)
+
+    # Grouped execution.
+    if box_args is not None:
+        run_group(
+            box_args,
+            lambda payload: json.loads(comm(payload, host, port)),)
+        return
+
+    # Existing single-box execution.
+    simulation = simulate_box(args)
+
+    try:
+        message = next(simulation)
+
+        while True:
+            reply = json.loads(comm(message, host, port))
+            if not reply.get("ok"):
+                raise RuntimeError(reply.get("error", "Server exchange failed"))
+            message = simulation.send(reply)
+
+    except StopIteration:
+        pass
+    finally:
+        simulation.close()
+
 
 if __name__ == "__main__":
     main()
