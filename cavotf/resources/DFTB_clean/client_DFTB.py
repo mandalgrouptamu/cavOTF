@@ -170,18 +170,12 @@ def parse_args(argv=None):
     parser.add_argument("--atm-symbols", type=str, default="O33H66", help="Atomic symbols for the system")
     parser.add_argument("--extend", action="store_true", help="Continue from midpoint.dat")
     return parser.parse_args(argv)
-
-
-def main():
-    args = parse_args()
-
+    
+def simulate_box(args):
     workdir = pathlib.Path(args.workdir) if args.workdir else pathlib.Path.cwd()
     os.chdir(workdir)
-
     base_dir = pathlib.Path(args.base) if args.base else workdir.parent
-    
     file_path = pathlib.Path(base_dir / "server_hostname.txt")
-    
     file_to_check = str(file_path) 
     print(f"Waiting for {file_to_check} to appear...")
     # Loop indefinitely until the break condition is met
@@ -191,7 +185,6 @@ def main():
             print(f"Found {file_to_check}. Moving on to the next step.")
             break
         time.sleep(5) # Wait before the next check
-        
 
     with open(base_dir / "server_hostname.txt", "r") as fob:
         host = fob.readline().strip()
@@ -232,6 +225,7 @@ def main():
             _write_input_summary(cfg, params, atm, workdir / "input.cav")
         except Exception as exc:  # noqa: BLE001
             print(f"Warning: failed to apply config overrides: {exc}")
+            
 
     time.sleep(30)
 
@@ -558,6 +552,9 @@ def main():
     if output_cfg.write_output_client and f:
         f.close()
 
+def main():
+    args = parse_args()
+    simulate_box(args)
 
 if __name__ == "__main__":
     main()
