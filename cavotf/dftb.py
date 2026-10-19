@@ -43,7 +43,7 @@ def prepare_get_mu(config: Config, run_dirs: List[Path], dry_run: bool = False) 
     commands = [f"python {script} --workdir {run_dir} {config_arg}" for run_dir in run_dirs]
     if len(commands) > 200:
         nc = len(commands)
-        nfiles = nc//200 + 1
+        nfiles = (nc + 199) // 200
         conf_list = []
         for n in range(nfiles):
             prefixed = build_multiprog_commands(commands[n*200:(n+1)*200])
@@ -82,6 +82,20 @@ def prepare_run(config: Config,run_dirs: List[Path], dry_run: bool = False, exte
         commands.append(shlex.join(command))
 
     # All synchronized dynamics workers belong in the same job.
+    
+    
+    # Split server + worker commands into jobs of at most 200 tasks.
+    if len(commands) > 200:
+        conf_list = []
+        for first in range(0, len(commands), 200):
+            chunk = commands[first:first + 200]
+            prefixed = build_multiprog_commands(chunk)
+            path = base / f"run_{first // 200}.conf"
+            conf_list.append(
+                write_conf(prefixed, path, dry_run=dry_run)
+            )
+        return conf_list
+
     prefixed = build_multiprog_commands(commands)
     return write_conf(prefixed, base / "run.conf", dry_run=dry_run)
 
