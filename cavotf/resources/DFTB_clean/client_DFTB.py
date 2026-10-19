@@ -160,17 +160,20 @@ def _default_output_config():
         write_output_client=True,
         write_midpoint_snapshots=True,
     )
-
-
-def main():
+    
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("idx", type=str, nargs="?", default="0")
     parser.add_argument("--workdir", type=str, default=None, help="Run directory containing input files")
     parser.add_argument("--base", type=str, default=None, help="Base directory containing server_hostname.txt")
     parser.add_argument("--config", type=str, default=None, help="Path to cavotf input.txt")
-    parser.add_argument("--atm-symbols", type=str, default="O33H66", help="Atomic symbols for the system (e.g., O33H66)")
+    parser.add_argument("--atm-symbols", type=str, default="O33H66", help="Atomic symbols for the system")
     parser.add_argument("--extend", action="store_true", help="Continue from midpoint.dat")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args()
 
     workdir = pathlib.Path(args.workdir) if args.workdir else pathlib.Path.cwd()
     os.chdir(workdir)
