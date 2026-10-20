@@ -132,6 +132,7 @@ class HPCConfig:
     # job type later if needed.
 
     cpus_per_job: int = 1
+    boxes_per_worker: int = 1
     partition: Optional[str] = None
     account: Optional[str] = None
     run_get_mu: bool = True
@@ -526,6 +527,11 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
     section = config["hpc"]
 
     cpus_per_job = int(section.get("cpus_per_job", 1))
+
+    boxes_per_worker = int(section.get("boxes_per_worker", 1))
+    if boxes_per_worker < 1:
+        raise ValueError("[hpc] boxes_per_worker must be a positive integer")
+    
     partition = section.get("partition")
     account = section.get("account")
     run_get_mu = _parse_bool(section.get("run_get_mu", "true"))
@@ -540,6 +546,7 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
 
     return HPCConfig(
         cpus_per_job=cpus_per_job,
+        boxes_per_worker=boxes_per_worker,
         partition=partition,
         account=account,
         run_get_mu=run_get_mu,

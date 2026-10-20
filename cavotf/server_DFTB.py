@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import socketserver
 import sys
 import threading
@@ -139,6 +140,12 @@ class MyServer(socketserver.ThreadingTCPServer):
     request_queue_size = 2048
     daemon_threads = True
     
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.condition = threading.Condition(lock)
+        self.batch_result = None
+
+    
 
 def resultsfile(msg):
     if OUTPUT_CONFIG and OUTPUT_CONFIG.write_results:
@@ -156,6 +163,100 @@ def recv_all(sock, chunk=65536):
     return bytes(buf)
 
 class Handler(socketserver.BaseRequestHandler):
+    def batch_reply(self, data):
+        srv = self.server
+
+        # Read the box IDs and their q/p values.
+        raw_indices = np.asarray(data["indices"])
+        if raw_indices.ndim != 1 or raw_indices.dtype.kind not in "iu":
+            raise ValueError("Batch box indices must be integers")
+
+        indices = raw_indices.astype(np.intp)
+        q = np.asarray(data["q"], dtype=float)
+        p = np.asarray(data["p"], dtype=float)
+
+        # Check IDs, array sizes, and numerical values.
+        if (len(indices) == 0
+            or len(set(indices)) != len(indices)
+            or np.any(indices < 0)
+            or np.any(indices >= srv.N)
+            or q.shape != indices.shape
+            or p.shape != indices.shape
+            or not np.all(np.isfinite(q))
+            or not np.all(np.isfinite(p))):
+            raise ValueError("Invalid batch indices or cavity coordinates")
+
+        step = data["step"]
+        if not isinstance(step, int) or isinstance(step, bool):
+            raise ValueError("Batch step must be an integer")
+
+        stop = False
+
+        with srv.condition:
+            if data.get("killed"):
+                # These boxes have finished their simulation.
+                if step != srv.step:
+                    raise ValueError("Completion must refer to the completed server step")
+
+                for idx in indices:
+                    srv.killed[idx] = True
+
+                stop = all(srv.killed)
+
+            elif step == srv.step + 1:
+                # Reject repeated submissions containing different values.
+                submitted = ~np.asarray(srv.update, dtype=bool)[indices]
+
+                if (np.any(srv.qs[indices[submitted]] != q[submitted]) or np.any(srv.ps[indices[submitted]] != p[submitted])):
+                    raise ValueError("Conflicting repeat submission for a box")
+
+                # Store each box's values using its global box ID.
+                for idx, qi, pi in zip(indices, q, p):
+                    if srv.update[idx]:
+                        srv.qs[idx] = qi
+                        srv.ps[idx] = pi
+                        srv.stepdata[idx] = step
+                        srv.update[idx] = False
+
+                # Update the cavity once all boxes reach this step.
+                if np.all(srv.stepdata == step):
+                    srv.qs[:], srv.ps[:] = server(srv.qs[:], srv.ps[:], param_obj, srv.step, srv.output_config,)
+                    srv.step = step
+
+                    # Save completed results before new submissions arrive.
+                    srv.batch_result = (step,srv.qs.copy(),srv.ps.copy(),)
+
+                    srv.update = [True for _ in range(srv.N)]
+
+                    resultsfile(f"{step} {' '.join(srv.qs.astype(str))}")
+                    logfile(f"Step {step} | {time.time() - srv.t0:.2f} s")
+                    srv.t0 = time.time()
+
+                    srv.condition.notify_all()
+
+                # Release the lock while waiting for the other workers.
+                srv.condition.wait_for(lambda: srv.step >= step)
+
+            elif step != srv.step:
+                raise ValueError(f"Expected batch step {srv.step + 1}, received {step}")
+
+            if srv.batch_result is None or srv.batch_result[0] != step:
+                raise ValueError("No completed batch result for this step")
+
+            _, result_q, result_p = srv.batch_result
+
+            # Return results in the same order as the submitted box IDs.
+            reply = {
+                "ok": True,
+                "N": srv.N,
+                "step": step,
+                "indices": indices.tolist(),
+                "q": result_q[indices].tolist(),
+                "p": result_p[indices].tolist(),
+            }
+
+            return reply, stop
+            
     def handle(self):
         try:
             # raw = recv_all(self.request)          
@@ -169,10 +270,27 @@ class Handler(socketserver.BaseRequestHandler):
             return
 
         try:
+            # Handle a message containing several boxes.
+            if "indices" in data:
+                reply, stop = self.batch_reply(data)
+                self.request.sendall(json.dumps(reply).encode("utf-8"))
+                if stop:
+                    self.server.shutdown()
+
+                return
+
+            # Continue with the existing single-box handling.
+            srv = self.server
+            stop = False
+
             with lock:
                 idx = int(data["idx"])
                 step = int(data["step"])
                 srv.stepdata[idx] = step
+                
+                if data.get("killed"):
+                    srv.killed[idx] = True
+                    stop = all(srv.killed)
 
                 if srv.loglevel >= 2:
                     pass
@@ -205,6 +323,8 @@ class Handler(socketserver.BaseRequestHandler):
 
             # send outside lock (optional, reduces time holding lock)
             self.request.sendall(json.dumps(reply).encode("utf-8"))
+            if stop:
+                srv.shutdown()
 
         except Exception as e:
             try:
@@ -216,7 +336,7 @@ class Handler(socketserver.BaseRequestHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("N", type=int, help="Number of clients")
+    parser.add_argument("N", type=int, help="Total number of physical boxes")
     parser.add_argument("--config", type=str, default=None, help="Path to cavotf input.txt")
     args = parser.parse_args()
 
@@ -237,13 +357,9 @@ if __name__ == "__main__":
     else:
         param_obj.nk = args.N
 
-    os.system('echo "$(hostname)" ')
-    os.system('echo "$(hostname)" > server_hostname.txt')
+    hostname = socket.gethostname()
     port = 16012 + np.random.randint(100)
-    with open("server_hostname.txt", "a") as f:
-        f.write(f"{port}\n")
-
-    print(f" Server starting on localhost:{port}")
+    print(f" Server starting on {hostname}:{port}")
 
     # srv = socketserver.ThreadingTCPServer(("", port), Handler)
     srv = MyServer(("", port), Handler)
@@ -266,6 +382,11 @@ if __name__ == "__main__":
     srv.loglevel = 2
     srv.killed = [False for _ in range(srv.N)]
     srv.t0 = time.time()
+    
+    endpoint = Path("server_hostname.txt.tmp")
+    endpoint.write_text(f"{hostname}\n{port}\n")
+    endpoint.replace("server_hostname.txt")
+
 
     srv.serve_forever()
     srv.server_close()
