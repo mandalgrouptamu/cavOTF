@@ -610,8 +610,7 @@ def run_group(box_args, exchange):
             # Give each box its reply and advance it one step.
             next_messages = []
 
-            for position, (args, simulation) in enumerate(
-                zip(box_args, simulations)):
+            for position, (args, simulation) in enumerate(zip(box_args, simulations)):
                 local_reply = {
                     "ok": True,
                     "step": reply["step"],
