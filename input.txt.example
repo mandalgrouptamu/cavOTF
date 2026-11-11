@@ -51,6 +51,8 @@ gl_valm = 0.0          # in eV
 gl_n_activem = 6  
 # laser to matter time 
 toff_lm = 1000000 * 41.3413733365614
+# Cavity energy decay rate in inverse atomic time
+kappa = 2.4188843e-5
 
 
 [outputs]
