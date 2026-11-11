@@ -122,6 +122,7 @@ class PhysicsConfig:
     natoms:int = 99
     cell: tuple[float, float, float] = (10.0, 10.0, 10.0)
     totaltime: float = 6000.0  # production simulation duration in fs
+    kappa: float = 0.0
     
 
 
@@ -488,6 +489,9 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
     cell = tuple(float(v) for v in section.get("cell", "10, 10, 10").replace(",", " ").split())
     if len(cell) != 3 or any(not math.isfinite(v) or v <= 0 for v in cell):
         raise ValueError("[physics] cell requires three finite positive lengths in Angstrom")
+    kappa = _parse_float(section.get("kappa", "0.0"))
+    if not math.isfinite(kappa) or kappa < 0:
+        raise ValueError("[physics] kappa must be finite and nonnegative")
     
 
     return PhysicsConfig(
@@ -517,6 +521,7 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
         toff_lm=toff_lm,
         natoms=natoms,
         cell=cell,
+        kappa=kappa,
 
     )
 
