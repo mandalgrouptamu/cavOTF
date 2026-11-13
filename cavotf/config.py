@@ -3,7 +3,7 @@
 #  File:        config.py
 #  Author:      Amir H. Amini <amiramini@tamu.edu>
 #  Modified by: Sachith Wickramasinghe <sachithpw@tamu.edu>
-#  Last update: 03/30/2026
+#  Last update: 11/13/2026
 #
 #  Description:
 #      Configuration management for cavOTF.py simulations, including parameter
