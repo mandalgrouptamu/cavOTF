@@ -265,6 +265,15 @@ def simulate_box(args):
     
     gpu_socket = getattr(args, "gpu_socket", None)
     
+    def forces_and_charges(rj):
+        """
+        get forces and charges, using gpu if a socket is set
+        """
+        if gpu_socket is None:
+            return getForcesCharges(rj, natoms, atm, box)
+        reply = request_gpu(gpu_socket, "forces_charges", rj, natoms, atm, box)
+        return np.asarray(reply["forces"]), np.asarray(reply["charges"])
+    
     if args.extend:
         records = load_midpoints("midpoint.dat")
         i_start, xk, pk, rj, pj = records[-1]
