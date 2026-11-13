@@ -304,7 +304,7 @@ def simulate_box(args):
     
         masses = np.concatenate((mass, mass, mass))
     
-        fj, charges = getForcesCharges(rj, natoms, atm, box)
+        fj, charges = forces_and_charges(rj, natoms, atm, box)
         Rcom = np.sum(rj[:natoms] * mass) / np.sum(mass)
         μj = np.sum(charges * (rj[:natoms] - Rcom))
     
@@ -337,7 +337,7 @@ def simulate_box(args):
         rxj, ryj, rzj = coordinates[:, 0], coordinates[:, 1], coordinates[:, 2]
         rj = np.concatenate((rxj, ryj, rzj))
     
-        fj, charges = getForcesCharges(rj, natoms, atm, box)
+        fj, charges = forces_and_charges(rj, natoms, atm, box)
         μj = np.sum(charges * rxj)
     
         xk, pk = init(μj, params)  # noqa: F405
@@ -408,15 +408,7 @@ def simulate_box(args):
 
     x0 = -(2 / params.ωc) * μj * params.ηb
     derivative_displacement = 0.01 if calculate_dipole_derivatives else False
-    dµ = getdµ(
-        natoms,
-        rj,
-        μj,
-        atm,
-        box,
-        dr=derivative_displacement,
-        method=derivative_method,
-    )
+    dµ = dipole_derivative(natoms, rj, μj, atm, box, dr=derivative_displacement, method=derivative_method,)
 
     output_format = "{0: >5d} {1: >#016.8f} {2: >#016.8f} {3: >#016.8f} {4: >#016.8f} {5: >#016.8f} {6: >#016.8f}"
     fjt = dpj(xk, fj[:natoms], dµ, μj, params, idx, t=0*dt)  # noqa: F405
@@ -463,20 +455,12 @@ def simulate_box(args):
         rj += pj * dt / masses
         pk += dpk(xk, μj, params, idx, t=(i*dt)) * dt2  # noqa: F405
 
-        fj, charges = getForcesCharges(rj, natoms, atm, box)
+        fj, charges = forces_and_charges(rj, natoms, atm, box)
         Rcom = np.sum(rj[:natoms] * mass) / np.sum(mass)
         μj = np.sum(charges * (rj[:natoms] - Rcom))
 
         if calculate_dipole_derivatives and i % derivative_interval == 0:
-            dµ = getdµ(
-                natoms,
-                rj,
-                μj,
-                atm,
-                box,
-                dr=derivative_displacement,
-                method=derivative_method,
-            )
+            dµ = dipole_derivative(natoms, rj, μj, atm, box, dr=derivative_displacement, method=derivative_method,)
         elif not calculate_dipole_derivatives:
             dµ = charges
 
