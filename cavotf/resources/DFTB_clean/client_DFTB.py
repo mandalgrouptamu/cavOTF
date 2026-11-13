@@ -87,6 +87,26 @@ def comm(msg, host, port, chunk=65536):
             parts.append(data)
 
     return b"".join(parts).decode("utf-8").strip()
+    
+def request_gpu(path, operation, rj, natoms, atm, box, **options):
+    """
+    send calculation request thrue local socket and return the reply
+    return: JSON object
+    """
+    request = {
+        "operation": operation,          # str, e.g. "forces_charges"
+        "rj": rj.tolist(),               # list[float], positions in bohr: x,y,z
+        "natoms": int(natoms),
+        "atm": atm,
+        "box": np.asarray(box).tolist(),
+        **options,                      # extra flags, e.g. method="autograd"
+    }
+    with Client(path, family="AF_UNIX") as connection:    # Open a connection and send request as UTF-8 JSON and decode the reply into a dict
+        connection.send_bytes(json.dumps(request).encode("utf-8"))
+        reply = json.loads(connection.recv_bytes())
+    if "error" in reply:
+        raise RuntimeError(reply["error"])
+    return reply
 
 
 def apply_config_overrides(params, cfg, idx: str):
