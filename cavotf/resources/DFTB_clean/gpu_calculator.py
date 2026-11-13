@@ -18,3 +18,24 @@ import numpy as np
 from cavotf.config import load_config
 from dftb import configure_calculator, getForcesCharges, getdµ
 
+
+def calculate(request):
+    """
+    run calculations requested by a workers
+    """
+    operation = request["operation"]
+    rj = np.asarray(request["rj"], dtype=float)
+    natoms = request["natoms"]
+    atm = request["atm"]
+    box = request["box"]
+
+    if operation == "forces_charges":
+        forces, charges = getForcesCharges(rj, natoms, atm, box)
+        return {"forces": forces.tolist(), "charges": charges.tolist()}
+
+    if operation == "dipole_derivative":
+        gradient = getdµ(natoms, rj, request["mu"], atm, box, dr=request["dr"], method=request["method"],)
+        return {"gradient": gradient.tolist()}
+        
+    raise ValueError(f"Unknown calculation operation: {operation}")
+
