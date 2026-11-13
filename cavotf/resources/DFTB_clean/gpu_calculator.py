@@ -51,7 +51,7 @@ def main():
     configure_calculator(
         cfg.calculator.engine,
         dftb_options=cfg.dftb.parameters,
-        orbmol_options=vars(cfg.orbmol),
+        orbmol_options={**vars(cfg.orbmol), "device": "cuda"},
         aimnet2_options=vars(cfg.aimnet2), )
 
     # keep the calculator process running between requests
