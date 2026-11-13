@@ -274,13 +274,13 @@ def simulate_box(args):
         reply = request_gpu(gpu_socket, "forces_charges", rj, natoms, atm, box)
         return np.asarray(reply["forces"]), np.asarray(reply["charges"])
         
-    def dipole_derivative(rj, mu, dr, method):
+    def dipole_derivative(natoms, rj, μj, atm, box, dr, method):
         """
         get dipole derivative using gpu if a socket is set
         """
         if gpu_socket is None:
-            return getdµ(natoms, rj, mu, atm, box, dr=dr, method=method)
-        reply = request_gpu(gpu_socket, "dipole_derivative", rj, natoms, atm, box, mu=float(mu), dr=dr, method=method,)
+            return getdµ(natoms, rj, μj, atm, box, dr=dr, method=method)
+        reply = request_gpu(gpu_socket, "dipole_derivative", rj, natoms, atm, box, mu=float(μj), dr=dr, method=method,)
         return np.asarray(reply["gradient"])
     
     if args.extend:
