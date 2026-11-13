@@ -263,7 +263,7 @@ def simulate_box(args):
     box = params.box
     i_start = 0
     
-    gpu_socket = getattr(args, "gpu_socket", None)
+    gpu_socket =  getattr(args, "gpu_socket", None)
     
     def forces_and_charges(rj, natoms, atm, box):
         """

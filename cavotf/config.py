@@ -144,6 +144,7 @@ class HPCConfig:
 
     walltime: str = "2-00:00:00"
     memory: str = "80G"
+    gpu_partition: Optional[str] = None
 
 
 @dataclasses.dataclass
@@ -553,6 +554,7 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
         cpus_per_job=cpus_per_job,
         boxes_per_worker=boxes_per_worker,
         partition=partition,
+        gpu_partition=section.get("gpu_partition"),
         account=account,
         run_get_mu=run_get_mu,
         run_dynamics=run_dynamics,
