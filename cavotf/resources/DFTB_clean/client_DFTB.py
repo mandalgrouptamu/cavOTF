@@ -263,6 +263,8 @@ def simulate_box(args):
     box = params.box
     i_start = 0
     
+    gpu_socket = getattr(args, "gpu_socket", None)
+    
     if args.extend:
         records = load_midpoints("midpoint.dat")
         i_start, xk, pk, rj, pj = records[-1]
