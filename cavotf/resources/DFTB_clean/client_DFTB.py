@@ -171,6 +171,7 @@ def parse_args(argv=None):
     parser.add_argument("--extend", action="store_true", help="Continue from midpoint.dat")
     parser.add_argument("--indices", type=int, nargs="+", default=None)
     parser.add_argument("--workdirs", type=str, nargs="+", default=None)
+    parser.add_argument("--gpu-socket", help="Path to the worker's OrbMol calculator socket")
     return parser.parse_args(argv)
     
 def wait_for_server(base_dir):
