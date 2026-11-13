@@ -38,4 +38,41 @@ def calculate(request):
         return {"gradient": gradient.tolist()}
         
     raise ValueError(f"Unknown calculation operation: {operation}")
+    
+    
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--gpu-socket", required=True)
+    args = parser.parse_args()
+
+    # use the calculator and device settings from input.txt
+    cfg = load_config(args.config)
+    configure_calculator(
+        cfg.calculator.engine,
+        dftb_options=cfg.dftb.parameters,
+        orbmol_options=vars(cfg.orbmol),
+        aimnet2_options=vars(cfg.aimnet2), )
+
+    # keep the calculator process running between requests
+    with Listener(args.gpu_socket, family="AF_UNIX", backlog=128) as listener:
+        print(f"Calculator listening on {args.gpu_socket}", flush=True)
+
+        while True:
+            with listener.accept() as connection:
+                try:
+                    data = connection.recv_bytes()
+                    try:
+                        reply = calculate(json.loads(data))
+                    except Exception as error:
+                        reply = {"error": str(error)}
+
+                    connection.send_bytes(json.dumps(reply).encode("utf-8"))
+                except (EOFError, OSError):
+                    # worker disconnected wait for the next request
+                    continue
+
+
+if __name__ == "__main__":
+    main()
 
