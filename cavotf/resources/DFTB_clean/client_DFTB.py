@@ -265,7 +265,7 @@ def simulate_box(args):
     
     gpu_socket = getattr(args, "gpu_socket", None)
     
-    def forces_and_charges(rj):
+    def forces_and_charges(rj, natoms, atm, box):
         """
         get forces and charges, using gpu if a socket is set
         """
