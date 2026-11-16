@@ -45,10 +45,11 @@ def validate_workflow(config: Config) -> None:
             LOGGER.info("Would submit get_mu sbatch script:\n%s", script_text)
 
     if config.hpc.run_dynamics:
+        tasks_per_job = config.hpc.dynamics_tasks_per_job
         conf_files = (run_conf if isinstance(run_conf, list)else [run_conf])
 
         for i, conf_path in enumerate(conf_files):
-            ntask = min(200, nworkers + 1 - 200 * i)
+            ntask = min(tasks_per_job, nworkers + 1 - tasks_per_job * i)
             script_text = render_sbatch(config, conf_path, job_name="Run", ntasks=ntask)
             LOGGER.info("Would submit dynamics sbatch script:\n%s", script_text)
 
@@ -93,11 +94,12 @@ def run_workflow(config: Config, extend: bool = False) -> None:
     run_conf = prepare_run(config, run_dirs, dry_run=False, extend=extend)
 
     if config.hpc.run_dynamics:
+        tasks_per_job = config.hpc.dynamics_tasks_per_job
         (config.path.parent / "server_hostname.txt").unlink(missing_ok=True)
 
         if isinstance(run_conf, list):
             for i in range(len(run_conf)):
-                ntask = min(200, nworkers + 1 - 200 * i)
+                ntask = min(tasks_per_job, nworkers + 1 - tasks_per_job * i)
                 script_text = render_sbatch(config, run_conf[i], job_name="Run", ntasks=ntask)
                 script_path = write_sbatch(script_text, config.path.parent / f"run_{i}.sh")
                 submit_job(script_path, dry_run=False)
