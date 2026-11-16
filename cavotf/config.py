@@ -145,6 +145,7 @@ class HPCConfig:
     walltime: str = "2-00:00:00"
     memory: str = "80G"
     gpu_partition: Optional[str] = None
+    dynamics_tasks_per_job: int = 200
 
 
 @dataclasses.dataclass
@@ -535,6 +536,11 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
     cpus_per_job = int(section.get("cpus_per_job", 1))
 
     boxes_per_worker = int(section.get("boxes_per_worker", 1))
+    
+    dynamics_tasks_per_job = int(section.get("dynamics_tasks_per_job", 200))
+    if dynamics_tasks_per_job < 1:
+        raise ValueError("[hpc] dynamics_tasks_per_job must be a positive integer")
+    
     if boxes_per_worker < 1:
         raise ValueError("[hpc] boxes_per_worker must be a positive integer")
     
@@ -563,6 +569,7 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
         sbatch_template=sbatch_template,
         walltime=walltime,
         memory=memory,
+        dynamics_tasks_per_job=dynamics_tasks_per_job,
     )
 
 
