@@ -82,7 +82,7 @@ def vvlKC(q, p, param_obj, i, output_config):  # only for 1 cavity
     β = param_obj.β
     dt2 = dt / 2
     
-    σ = (2.0 * λ/(β * param_obj.m)) ** 0.5
+    σ = (2.0 * kappa/(β * param_obj.m)) ** 0.5
     ξ = gran(0, 1, ndof)
     θ = gran(0, 1, ndof)
     c = 0.28867513459
@@ -99,26 +99,44 @@ def vvlKC(q, p, param_obj, i, output_config):  # only for 1 cavity
         with open("time.dat", "a") as f2:
             f2.write(f"Step {i} ,time= {time.time():.6f}\n")
             
-    # half step halmonic time propagation         
     qk1 = qk * np.cos(ωk * dt2) + pk * np.sin(ωk * dt2) / ωk
     pk1 = pk * np.cos(ωk * dt2) - ωk * qk * np.sin(ωk * dt2)
+    qk, pk = qk1 * 1.0, pk1 * 1.0
+    q, p = ktoj(qk, pk, ω0, ωk)
+
+    A = (0.5 * dt**2) * (0.0 - kappa * p) + (σ * dt ** (3.0 / 2.0)) * (0.5 * ξ + c * θ)
+    q += A
+    p += (0.0 - dt * kappa * p + σ * (dt**0.5) * ξ - A * kappa)
+
+    qk, pk = jtok(q, p, ω0, ωk)
     
     
-    opposite = (-np.arange(pk1.size)) % pk1.size
-    p_fourier = (pk1 + pk1[opposite] - 1j * ωk * (qk1 - qk1[opposite])) / 2
-    
-    noise = fft(ξ, norm="ortho")
-    noise_scale = np.sqrt(-np.expm1(-2 * kappa * dt) / param_obj.β)
-    delta_p = np.expm1(-(kappa * dt)) * p_fourier + noise_scale * noise
-    
-    qk_bath = qk1 - delta_p.imag / ωk
-    pk_bath = pk1 + delta_p.real
-    
-    qk1 = qk_bath * np.cos(ωk * dt2) + pk_bath * np.sin(ωk * dt2) / ωk
-    pk1 = pk_bath * np.cos(ωk * dt2) - ωk * qk_bath * np.sin(ωk * dt2)
+    qk1 = qk * np.cos(ωk * dt2) + pk * np.sin(ωk * dt2) / ωk
+    pk1 = pk * np.cos(ωk * dt2) - ωk * qk * np.sin(ωk * dt2)
     qk, pk = qk1 * 1.0, pk1 * 1.0
     
     q[:], p[:] = ktoj(qk, pk, ω0, ωk)
+            
+    # half step halmonic time propagation         
+    # qk1 = qk * np.cos(ωk * dt2) + pk * np.sin(ωk * dt2) / ωk
+    # pk1 = pk * np.cos(ωk * dt2) - ωk * qk * np.sin(ωk * dt2)
+    
+    
+    # opposite = (-np.arange(pk1.size)) % pk1.size
+    # p_fourier = (pk1 + pk1[opposite] - 1j * ωk * (qk1 - qk1[opposite])) / 2
+    
+    # noise = fft(ξ, norm="ortho")
+    # noise_scale = np.sqrt(-np.expm1(-2 * kappa * dt) / param_obj.β)
+    # delta_p = np.expm1(-(kappa * dt)) * p_fourier + noise_scale * noise
+    
+    # qk_bath = qk1 - delta_p.imag / ωk
+    # pk_bath = pk1 + delta_p.real
+    
+    # qk1 = qk_bath * np.cos(ωk * dt2) + pk_bath * np.sin(ωk * dt2) / ωk
+    # pk1 = pk_bath * np.cos(ωk * dt2) - ωk * qk_bath * np.sin(ωk * dt2)
+    # qk, pk = qk1 * 1.0, pk1 * 1.0
+    
+    # q[:], p[:] = ktoj(qk, pk, ω0, ωk)
 
     # qk1 = qk * np.cos(ωk * dt2) + pk * np.sin(ωk * dt2) / ωk
     # pk1 = pk * np.cos(ωk * dt2) - ωk * qk * np.sin(ωk * dt2)
