@@ -103,15 +103,24 @@ def prepare_run(config: Config,run_dirs: List[Path], dry_run: bool = False, exte
     
     
     # Split server + worker commands into jobs of at most 200 tasks.
-    if len(commands) > 200:
+    # if len(commands) > 200:
+    #     conf_list = []
+    #     for first in range(0, len(commands), 200):
+    #         chunk = commands[first:first + 200]
+    #         prefixed = build_multiprog_commands(chunk)
+    #         path = base / f"run_{first // 200}.conf"
+    #         conf_list.append(
+    #             write_conf(prefixed, path, dry_run=dry_run)
+    #         )
+    #     return conf_list
+    tasks_per_job = config.hpc.dynamics_tasks_per_job
+    if len(commands) > tasks_per_job:
         conf_list = []
-        for first in range(0, len(commands), 200):
-            chunk = commands[first:first + 200]
+        for first in range(0, len(commands), tasks_per_job):
+            chunk = commands[first:first + tasks_per_job]
             prefixed = build_multiprog_commands(chunk)
-            path = base / f"run_{first // 200}.conf"
-            conf_list.append(
-                write_conf(prefixed, path, dry_run=dry_run)
-            )
+            path = base / f"run_{first // tasks_per_job}.conf"
+            conf_list.append(write_conf(prefixed, path, dry_run=dry_run))
         return conf_list
 
     prefixed = build_multiprog_commands(commands)

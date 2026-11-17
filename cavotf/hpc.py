@@ -2,7 +2,7 @@
 #  Project:     cavOTF.py
 #  File:        hpc.py
 #  Author:      Amir H. Amini <amiramini@tamu.edu>
-#  Last update: 11/28/2025
+#  Last update: 11/16/2026
 #
 #  Description:
 #      Management for sbatch script generation and job submission to HPC systems.
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Dict
@@ -63,17 +64,22 @@ def render_sbatch(config: Config, conf_path: Path, job_name: str, ntasks: int) -
         template_text = DEFAULT_TEMPLATE
 
     account_line = f"#SBATCH --account={config.hpc.account}" if config.hpc.account else ""
+    gpu_partition = config.hpc.gpu_partition if job_name == "Run" else None
     context = {
         "job_name": job_name,
         "walltime": config.hpc.walltime,
         "ntasks": str(ntasks),
         "cpus": str(config.hpc.cpus_per_job),
         "memory": config.hpc.memory,
-        "partition": config.hpc.partition or "compute",
+        #"partition": config.hpc.partition or "compute",
+        "partition": gpu_partition or config.hpc.partition or "compute",
+        "gpu_line": "#SBATCH --gres=gpu:1" if gpu_partition else "",
         "account_line": account_line,
         "dftb_prefix": str(config.hpc.dftb_prefix or ""),
         "dftb_command": config.hpc.dftb_command or "dftb+ > PREFIX.out",
         "conf_path": str(conf_path),
+        "config_path": shlex.quote(str(config.path)),
+        "gpu_calculator_path": shlex.quote(str(config.general.clean_template_dir / "gpu_calculator.py")),
     }
     return _render_template(template_text, context)
 

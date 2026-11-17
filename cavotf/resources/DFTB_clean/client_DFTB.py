@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from multiprocessing.connection import Client
 import os
 import pathlib
 import socket
@@ -86,6 +87,26 @@ def comm(msg, host, port, chunk=65536):
             parts.append(data)
 
     return b"".join(parts).decode("utf-8").strip()
+    
+def request_gpu(path, operation, rj, natoms, atm, box, **options):
+    """
+    send calculation request thrue local socket and return the reply
+    return: JSON object
+    """
+    request = {
+        "operation": operation,          # str, e.g. "forces_charges"
+        "rj": rj.tolist(),               # list[float], positions in bohr: x,y,z
+        "natoms": int(natoms),
+        "atm": atm,
+        "box": np.asarray(box).tolist(),
+        **options,                      # extra flags, e.g. method="autograd"
+    }
+    with Client(path, family="AF_UNIX") as connection:    # Open a connection and send request as UTF-8 JSON and decode the reply into a dict
+        connection.send_bytes(json.dumps(request).encode("utf-8"))
+        reply = json.loads(connection.recv_bytes())
+    if "error" in reply:
+        raise RuntimeError(reply["error"])
+    return reply
 
 
 def apply_config_overrides(params, cfg, idx: str):
@@ -160,6 +181,7 @@ def _default_output_config():
         write_output_client=True,
         write_midpoint_snapshots=True,
     )
+
     
 def parse_args(argv=None):
     parser = argparse.ArgumentParser()
@@ -171,6 +193,7 @@ def parse_args(argv=None):
     parser.add_argument("--extend", action="store_true", help="Continue from midpoint.dat")
     parser.add_argument("--indices", type=int, nargs="+", default=None)
     parser.add_argument("--workdirs", type=str, nargs="+", default=None)
+    parser.add_argument("--gpu-socket", default=os.environ.get("CAVOTF_GPU_SOCKET") or None,help="Path to the worker's OrbMol calculator socket",)
     return parser.parse_args(argv)
     
 def wait_for_server(base_dir):
@@ -240,6 +263,26 @@ def simulate_box(args):
     box = params.box
     i_start = 0
     
+    gpu_socket =  getattr(args, "gpu_socket", None)
+    
+    def forces_and_charges(rj, natoms, atm, box):
+        """
+        get forces and charges, using gpu if a socket is set
+        """
+        if gpu_socket is None:
+            return getForcesCharges(rj, natoms, atm, box)
+        reply = request_gpu(gpu_socket, "forces_charges", rj, natoms, atm, box)
+        return np.asarray(reply["forces"]), np.asarray(reply["charges"])
+        
+    def dipole_derivative(natoms, rj, μj, atm, box, dr, method):
+        """
+        get dipole derivative using gpu if a socket is set
+        """
+        if gpu_socket is None:
+            return getdµ(natoms, rj, μj, atm, box, dr=dr, method=method)
+        reply = request_gpu(gpu_socket, "dipole_derivative", rj, natoms, atm, box, mu=float(μj), dr=dr, method=method,)
+        return np.asarray(reply["gradient"])
+    
     if args.extend:
         records = load_midpoints("midpoint.dat")
         i_start, xk, pk, rj, pj = records[-1]
@@ -261,7 +304,7 @@ def simulate_box(args):
     
         masses = np.concatenate((mass, mass, mass))
     
-        fj, charges = getForcesCharges(rj, natoms, atm, box)
+        fj, charges = forces_and_charges(rj, natoms, atm, box)
         Rcom = np.sum(rj[:natoms] * mass) / np.sum(mass)
         μj = np.sum(charges * (rj[:natoms] - Rcom))
     
@@ -294,7 +337,7 @@ def simulate_box(args):
         rxj, ryj, rzj = coordinates[:, 0], coordinates[:, 1], coordinates[:, 2]
         rj = np.concatenate((rxj, ryj, rzj))
     
-        fj, charges = getForcesCharges(rj, natoms, atm, box)
+        fj, charges = forces_and_charges(rj, natoms, atm, box)
         μj = np.sum(charges * rxj)
     
         xk, pk = init(μj, params)  # noqa: F405
@@ -365,15 +408,7 @@ def simulate_box(args):
 
     x0 = -(2 / params.ωc) * μj * params.ηb
     derivative_displacement = 0.01 if calculate_dipole_derivatives else False
-    dµ = getdµ(
-        natoms,
-        rj,
-        μj,
-        atm,
-        box,
-        dr=derivative_displacement,
-        method=derivative_method,
-    )
+    dµ = dipole_derivative(natoms, rj, μj, atm, box, dr=derivative_displacement, method=derivative_method,)
 
     output_format = "{0: >5d} {1: >#016.8f} {2: >#016.8f} {3: >#016.8f} {4: >#016.8f} {5: >#016.8f} {6: >#016.8f}"
     fjt = dpj(xk, fj[:natoms], dµ, μj, params, idx, t=0*dt)  # noqa: F405
@@ -420,20 +455,12 @@ def simulate_box(args):
         rj += pj * dt / masses
         pk += dpk(xk, μj, params, idx, t=(i*dt)) * dt2  # noqa: F405
 
-        fj, charges = getForcesCharges(rj, natoms, atm, box)
+        fj, charges = forces_and_charges(rj, natoms, atm, box)
         Rcom = np.sum(rj[:natoms] * mass) / np.sum(mass)
         μj = np.sum(charges * (rj[:natoms] - Rcom))
 
         if calculate_dipole_derivatives and i % derivative_interval == 0:
-            dµ = getdµ(
-                natoms,
-                rj,
-                μj,
-                atm,
-                box,
-                dr=derivative_displacement,
-                method=derivative_method,
-            )
+            dµ = dipole_derivative(natoms, rj, μj, atm, box, dr=derivative_displacement, method=derivative_method,)
         elif not calculate_dipole_derivatives:
             dµ = charges
 
