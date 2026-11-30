@@ -3,7 +3,7 @@
 #  File:        config.py
 #  Author:      Amir H. Amini <amiramini@tamu.edu>
 #  Modified by: Sachith Wickramasinghe <sachithpw@tamu.edu>
-#  Last update: 03/30/2026
+#  Last update: 11/13/2026
 #
 #  Description:
 #      Configuration management for cavOTF.py simulations, including parameter
@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import math
 import configparser
 import dataclasses
 import logging
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Optional
 
 from .resources import default_template_dir
+from .timing import steps_for_duration
 
 LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +48,29 @@ def _parse_float(value: str) -> float:
             return float(eval(value, {"__builtins__": {}}, {}))
         except Exception as exc:  # noqa: BLE001
             raise ValueError(f"Invalid float expression: {value}") from exc
+
+
+def _parse_dipole_derivative_method(value: str) -> str:
+    normalized = value.strip().lower().replace("_", "-")
+    aliases = {
+        "fd": "finite-difference",
+        "finite-difference": "finite-difference",
+        "finite-diff": "finite-difference",
+        "numerical": "finite-difference",
+        "charges": "charges",
+        "charge": "charges",
+        "static-charges": "charges",
+        "autograd": "autograd",
+        "auto-grad": "autograd",
+        "analytical": "autograd",
+        "analytic": "autograd",
+    }
+    if normalized not in aliases:
+        raise ValueError(
+            "Invalid dipole_derivative_method: "
+            f"{value}. Choose charges, finite-difference, or autograd."
+        )
+    return aliases[normalized]
 
 
 @dataclasses.dataclass
@@ -84,6 +109,7 @@ class PhysicsConfig:
     thermostat_BetaScale: float = 0.75
     thermostat_reassign_particles: int = 16
     calculate_dipole_derivatives: bool = True
+    dipole_derivative_method: str = "finite-difference"
     dipole_derivative_interval: int = 10
     thermal_steps: int = 1000
     omega_l:float = 0.0069823
@@ -94,6 +120,9 @@ class PhysicsConfig:
     gl_n_activem: int = 0
     toff_lm:float = 10000000
     natoms:int = 99
+    cell: tuple[float, float, float] = (10.0, 10.0, 10.0)
+    totaltime: float = 6000.0  # production simulation duration in fs
+    kappa: float = 0.0
     
 
 
@@ -104,6 +133,7 @@ class HPCConfig:
     # job type later if needed.
 
     cpus_per_job: int = 1
+    boxes_per_worker: int = 1
     partition: Optional[str] = None
     account: Optional[str] = None
     run_get_mu: bool = True
@@ -114,6 +144,8 @@ class HPCConfig:
 
     walltime: str = "2-00:00:00"
     memory: str = "80G"
+    gpu_partition: Optional[str] = None
+    dynamics_tasks_per_job: int = 200
 
 
 @dataclasses.dataclass
@@ -174,6 +206,43 @@ class DFTBConfig:
 
 
 @dataclasses.dataclass
+class CalculatorConfig:
+    # Calculator backend used for forces and charges.
+
+    engine: str = "dftb"
+
+
+@dataclasses.dataclass
+class OrbMolConfig:
+    # OrbMol-v2 calculator options.
+
+    device: str = "cpu"
+    precision: str = "float32-high"
+    charge: float = 0.0
+    spin: int = 1
+    pbc: bool = True
+    compile: Optional[bool] = False
+    expose_experimental_charges: bool = True
+
+
+@dataclasses.dataclass
+class AIMNet2Config:
+    # AIMNet2 calculator options.
+
+    model: str = "aimnet2"
+    device: str = "cpu"
+    charge: float = 0.0
+    spin: int = 1
+    pbc: bool = True
+    compile: bool = False
+    lrcoulomb_method: str = "ewald"
+    ewald_accuracy: float = 1e-6
+    cutoff: Optional[float] = None
+    dsf_alpha: Optional[float] = None
+    ensemble_member: int = 0
+
+
+@dataclasses.dataclass
 class Config:
     # Complete configuration for a cavOTF.py simulation.
 
@@ -183,6 +252,9 @@ class Config:
     hpc: HPCConfig
     outputs: OutputConfig
     dftb: DFTBConfig
+    calculator: CalculatorConfig
+    orbmol: OrbMolConfig
+    aimnet2: AIMNet2Config
 
 
 class ConfigError(RuntimeError):
@@ -272,6 +344,72 @@ def _load_dftb(config: configparser.ConfigParser) -> DFTBConfig:
     return defaults.merged(overrides)
 
 
+def _normalize_calculator_engine(engine: str) -> str:
+    normalized = engine.strip().lower().replace("_", "-")
+    aliases = {
+        "dftb+": "dftb",
+        "orbmol": "orbmol-v2",
+        "orbmol2": "orbmol-v2",
+        "aimnet": "aimnet2",
+        "aimnet-2": "aimnet2",
+    }
+    normalized = aliases.get(normalized, normalized)
+    if normalized not in {"dftb", "orbmol-v2", "aimnet2"}:
+        raise InvalidOptionError(
+            f"Unsupported calculator engine '{engine}'. Choose 'dftb', 'orbmol-v2', or 'aimnet2'."
+        )
+    return normalized
+
+
+def _load_calculator(config: configparser.ConfigParser) -> CalculatorConfig:
+    section = config["calculator"] if "calculator" in config else {}
+    engine = section.get("engine", "dftb")
+    return CalculatorConfig(engine=_normalize_calculator_engine(engine))
+
+
+def _load_orbmol(config: configparser.ConfigParser) -> OrbMolConfig:
+    section = config["orbmol"] if "orbmol" in config else {}
+
+    compile_raw = section.get("compile")
+    compile_value = _parse_bool(compile_raw) if compile_raw is not None else False
+
+    return OrbMolConfig(
+        device=section.get("device", "cpu"),
+        precision=section.get("precision", "float32-high"),
+        charge=_parse_float(section.get("charge", "0.0")),
+        spin=int(section.get("spin", 1)),
+        pbc=_parse_bool(section.get("pbc", "true")),
+        compile=compile_value,
+        expose_experimental_charges=_parse_bool(
+            section.get("expose_experimental_charges", "true")
+        ),
+    )
+
+
+def _load_aimnet2(config: configparser.ConfigParser) -> AIMNet2Config:
+    section = config["aimnet2"] if "aimnet2" in config else {}
+
+    compile_raw = section.get("compile")
+    compile_value = _parse_bool(compile_raw) if compile_raw is not None else False
+
+    cutoff_raw = section.get("cutoff")
+    dsf_alpha_raw = section.get("dsf_alpha")
+
+    return AIMNet2Config(
+        model=section.get("model", "aimnet2"),
+        device=section.get("device", "cpu"),
+        charge=_parse_float(section.get("charge", "0.0")),
+        spin=int(section.get("spin", 1)),
+        pbc=_parse_bool(section.get("pbc", "true")),
+        compile=compile_value,
+        lrcoulomb_method=section.get("lrcoulomb_method", "ewald"),
+        ewald_accuracy=_parse_float(section.get("ewald_accuracy", "1e-6")),
+        cutoff=_parse_float(cutoff_raw) if cutoff_raw is not None else None,
+        dsf_alpha=_parse_float(dsf_alpha_raw) if dsf_alpha_raw is not None else None,
+        ensemble_member=int(section.get("ensemble_member", 0)),
+    )
+
+
 def _load_general(config: configparser.ConfigParser, base: Path) -> GeneralConfig:
     if "general" not in config:
         raise MissingOptionError("Missing required [general] section")
@@ -335,8 +473,13 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
     thermostat_BetaScale = _parse_float(section.get("thermostat_BetaScale", "0.75"))
     thermostat_reassign_particles = int(section.get("thermostat_reassign_particles", 16))
     calculate_dipole_derivatives = _parse_bool(section.get("calculate_dipole_derivatives", "true"))
+    dipole_derivative_method = _parse_dipole_derivative_method(
+        section.get("dipole_derivative_method", "finite-difference")
+    )
     dipole_derivative_interval = int(section.get("dipole_derivative_interval", 10))
     thermal_steps = int(section.get("thermal_steps", 1000))
+    totaltime = _parse_float(section.get("totaltime", "6000").split("#", 1)[0].strip())
+    steps_for_duration(totaltime)
     omega_l = _parse_float(section.get("omega_l", "0.00698236768")) 
     gl_val = _parse_float(section.get("gl_val", "0.005")) 
     gl_n_active = int(section.get("gl_n_active", 5))
@@ -345,6 +488,12 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
     gl_n_activem = int(section.get("gl_n_activem", 5))
     toff_lm = _parse_float(section.get("toff_lm", "10000000"))
     natoms = int(section.get("natoms", 99))
+    cell = tuple(float(v) for v in section.get("cell", "10, 10, 10").replace(",", " ").split())
+    if len(cell) != 3 or any(not math.isfinite(v) or v <= 0 for v in cell):
+        raise ValueError("[physics] cell requires three finite positive lengths in Angstrom")
+    kappa = _parse_float(section.get("kappa", "0.0"))
+    if not math.isfinite(kappa) or kappa < 0:
+        raise ValueError("[physics] kappa must be finite and nonnegative")
     
 
     return PhysicsConfig(
@@ -361,8 +510,10 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
         thermostat_BetaScale=thermostat_BetaScale,
         thermostat_reassign_particles=thermostat_reassign_particles,
         calculate_dipole_derivatives=calculate_dipole_derivatives,
+        dipole_derivative_method=dipole_derivative_method,
         dipole_derivative_interval=dipole_derivative_interval,
         thermal_steps=thermal_steps,
+        totaltime=totaltime,
         omega_l = omega_l,
         gl_val=gl_val,
         gl_n_active=gl_n_active,
@@ -371,6 +522,8 @@ def _load_physics(config: configparser.ConfigParser) -> PhysicsConfig:
         gl_n_activem=gl_n_activem,
         toff_lm=toff_lm,
         natoms=natoms,
+        cell=cell,
+        kappa=kappa,
 
     )
 
@@ -381,6 +534,16 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
     section = config["hpc"]
 
     cpus_per_job = int(section.get("cpus_per_job", 1))
+
+    boxes_per_worker = int(section.get("boxes_per_worker", 1))
+    
+    dynamics_tasks_per_job = int(section.get("dynamics_tasks_per_job", 200))
+    if dynamics_tasks_per_job < 1:
+        raise ValueError("[hpc] dynamics_tasks_per_job must be a positive integer")
+    
+    if boxes_per_worker < 1:
+        raise ValueError("[hpc] boxes_per_worker must be a positive integer")
+    
     partition = section.get("partition")
     account = section.get("account")
     run_get_mu = _parse_bool(section.get("run_get_mu", "true"))
@@ -395,7 +558,9 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
 
     return HPCConfig(
         cpus_per_job=cpus_per_job,
+        boxes_per_worker=boxes_per_worker,
         partition=partition,
+        gpu_partition=section.get("gpu_partition"),
         account=account,
         run_get_mu=run_get_mu,
         run_dynamics=run_dynamics,
@@ -404,6 +569,7 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
         sbatch_template=sbatch_template,
         walltime=walltime,
         memory=memory,
+        dynamics_tasks_per_job=dynamics_tasks_per_job,
     )
 
 
@@ -425,6 +591,9 @@ def load_config(path: Path) -> Config:
         hpc = _load_hpc(parser, base)
         outputs = _load_outputs(parser)
         dftb = _load_dftb(parser)
+        calculator = _load_calculator(parser)
+        orbmol = _load_orbmol(parser)
+        aimnet2 = _load_aimnet2(parser)
     except (MissingOptionError, ValueError) as exc:
         raise InvalidOptionError(str(exc)) from exc
 
@@ -436,6 +605,9 @@ def load_config(path: Path) -> Config:
         hpc=hpc,
         outputs=outputs,
         dftb=dftb,
+        calculator=calculator,
+        orbmol=orbmol,
+        aimnet2=aimnet2,
     )
 
 # from .resources import default_template_dir

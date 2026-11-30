@@ -24,10 +24,12 @@ The CLI defined in `cavotf/cli.py` exposes two subcommands:
 - Thermostat settings (`use_thermostat`, `thermostat_type`, `thermostat_steps`, `collision_frequency`, `thermostat_reassign_particles`) mirror the defaults used in the packaged templates.
 
 ### [physics]
+
+- `totaltime`: production simulation duration in femtoseconds (default `6000`, or 6 ps). The bundled timestep remains 0.3 fs, giving 20,000 steps by default. Nonmultiples are rounded down to whole steps; the duration must cover at least one step. This is separate from cavity `thermal_steps` and scheduler `walltime`. Set it before preparing a new run; editing it does not change running jobs.
 - `nk`: number of trajectories/clients to spawn; must not exceed the number of geometry subfolders present under `geometry_path`.
 - `beta`, `lambda`, `omega_c`, `eta_b`: cavity parameters forwarded into the bundled parameter object.
 - Thermostat options: same meanings as in `[general]`; can be overridden per-physics section.
-- `calculate_dipole_derivatives` and `dipole_derivative_interval`: control whether dipole derivatives are computed and how frequently.
+- `calculate_dipole_derivatives`, `dipole_derivative_method`, and `dipole_derivative_interval`: control whether dipole derivatives are computed, how they are computed, and how frequently. Methods are `charges`, `finite-difference`, and `autograd`; `autograd` is available with OrbMol-v2 and AIMNet2.
 - `thermal_steps`: number of warmup steps used when initializing cavity coordinates.
 
 ### [outputs]
@@ -35,6 +37,39 @@ Booleans controlling which artifacts are produced during dynamics:
 - `write_logfile`, `write_results`: enable logging and final results files.
 - `record_k_space`, `print_k_space`: control whether k-space coordinates are recorded or echoed.
 - `write_xyz_trajectory`, `write_histogram`, `write_output_client`, `write_midpoint_snapshots`: toggle client-side outputs written by the dynamics routines.
+
+### [calculator]
+Selects the ASE-compatible calculator backend used by both dipole collection and dynamics:
+- `engine = dftb` keeps the existing DFTB+ behavior.
+- `engine = orbmol-v2` loads OrbMol-v2 from `orb-models` and uses it for forces plus exposed latent charges.
+- `engine = aimnet2` loads AIMNet2 from `aimnet` and uses it for forces plus predicted charges.
+
+### [orbmol]
+Used only when `[calculator] engine = orbmol-v2`:
+- `device`: `cpu`, `cuda`, or another device string accepted by PyTorch. Use `cpu` for normal cavOTF CPU-parallel Access jobs.
+- `precision`: forwarded to `pretrained.orbmol_v2`, for example `float32-high`.
+- `charge`: system-level total charge stored as `atoms.info["charge"]`.
+- `spin`: spin multiplicity stored as `atoms.info["spin"]`.
+- `pbc`: whether the ASE atoms passed to OrbMol-v2 use periodic boundary conditions.
+- `compile`: controls model compilation in `orb-models`; defaults to `false` so CPU-only cluster jobs do not require a working C++ compiler for `torch.compile`.
+- `expose_experimental_charges`: defaults to true so cavOTF can use OrbMol-v2 latent charges in its dipole coupling.
+
+Install the optional backend with `pip install "orb-models>=0.7.0"` or `pip install "cavotf[orbmol]"`. OrbMol-v2 currently requires Python 3.12 or newer through `orb-models`. For CPU-only installs, install CPU PyTorch first with `pip install torch --index-url https://download.pytorch.org/whl/cpu`, then install cavOTF/OrbMol-v2.
+
+OrbMol-v2 checkpoints are downloaded through `cached-path`. On clusters, set `CACHED_PATH_CACHE_ROOT` to a scratch directory, for example `/scratch/user/<netid>/cache/cached_path`, before prefetching the weights and before submitting Slurm jobs.
+
+### [aimnet2]
+Used only when `[calculator] engine = aimnet2`:
+- `model`: AIMNet2 model identifier; defaults to `aimnet2`.
+- `device`: `cpu`, `cuda`, or another device string accepted by PyTorch.
+- `charge`: system-level total charge passed to AIMNet2.
+- `spin`: spin multiplicity passed to AIMNet2.
+- `pbc`: whether periodic boundary conditions are passed with the simulation cell.
+- `compile`: controls model compilation; defaults to `false` for CPU-only cluster jobs.
+- `lrcoulomb_method`: AIMNet2 long-range Coulomb method; defaults to `ewald` for periodic water boxes. Set to `none` to skip configuration.
+- `ewald_accuracy`, `cutoff`, `dsf_alpha`, and `ensemble_member`: optional AIMNet2 calculator settings.
+
+Install the optional backend with `pip install "aimnet>=0.2.0"` or `pip install "cavotf[aimnet2]"`. AIMNet2 downloads model weights through the Hugging Face cache, so set `HF_HOME`, `XDG_CACHE_HOME`, and `TORCH_HOME` to scratch on quota-limited clusters.
 
 ### [dftb]
 Provides overrides for ASE Dftb calculator keywords. Values are parsed intelligently:
@@ -57,8 +92,8 @@ Slurm submission settings used by `cavotf.hpc`:
    - Discovers all subfolders under `geometry_path` and ensures at least `nk` exist.
    - Randomly selects `nk` cases and copies `init_xyz_file` and `init_vel_file` into `run-<index>` directories.
 
-2. **DFTB and multiprog setup (`cavotf.dftb`)**
-   - Builds configuration files for the `get_mu` and dynamics phases using parameters from `[dftb]`, `[outputs]`, and `[hpc]`.
+2. **Calculator and multiprog setup (`cavotf.dftb`)**
+   - Builds configuration files for the `get_mu` and dynamics phases using parameters from `[calculator]`, `[dftb]`, `[orbmol]`, `[outputs]`, and `[hpc]`.
    - Writes multiprog definitions consumed by `srun --multi-prog` in the sbatch script.
 
 3. **Cavity initialization (`cavotf.dynamics`)**
