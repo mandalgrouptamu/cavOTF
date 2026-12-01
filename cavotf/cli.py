@@ -56,6 +56,19 @@ def _print_banner() -> None:
     technical reports resulting from the use of this code.
 ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒
 """
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        try:
+            banner.encode(encoding)
+        except UnicodeEncodeError:
+            banner = (
+                "=" * 60 + "\n"
+                "cavOTF | Mandal Group | Texas A&M University\n"
+                "On-the-fly cavity molecular dynamics\n"
+                "Wickramasinghe, Amini, and Mandal (2026)\n"
+                "Phys. Chem. Chem. Phys. | DOI: 10.1039/D5CP04879F\n"
+                + "=" * 60
+            )
+
         for line in banner.splitlines():
             print(line)
             sys.stdout.flush()
