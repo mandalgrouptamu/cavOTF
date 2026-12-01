@@ -14,13 +14,14 @@ import importlib
 import logging
 import sys
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import numpy as np
 from numpy.random import normal as gran
 from scipy.fft import fft, ifft
 
 from .config import Config
+from .timing import ATOMIC_TIME_PER_FS, steps_for_duration
 
 LOGGER = logging.getLogger(__name__)
 
@@ -29,35 +30,59 @@ def load_param(clean_template_dir: Path, config: Config):
     # Load parameters
     sys.path.insert(0, str(clean_template_dir))
     funcLM = importlib.import_module("funcLM")
-    param_obj = funcLM.param(config.physics)
+    param_obj = make_param(funcLM.param, config.physics)
+    apply_physics_overrides(param_obj, config.physics)
+    return param_obj
+
+
+def make_param(param_factory, physics):
+    try:
+        return param_factory(physics=physics)
+    except TypeError:
+        return param_factory()
+
+
+def apply_physics_overrides(param_obj, physics, beta: Optional[float] = None) -> None:
+    effective_beta = physics.beta if beta is None else beta
     overrides = {
-        "nk": config.physics.nk,
-        "β": config.physics.beta,
-        "λ": config.physics.lambda_,
-        "ωc": config.physics.omega_c,
-        "ηb": config.physics.eta_b,
-        "thermal_steps": config.physics.thermal_steps,
-        "ωl": config.physics.omega_l,
-        "gl_val": config.physics.gl_val,
-        "gl_n_active": config.physics.gl_n_active,
-        "ωlm": config.physics.omega_lm,
-        "gl_valm": config.physics.gl_valm,
-        "gl_n_activem": config.physics.gl_n_activem,
-        "toff_lm": config.physics.toff_lm,
+        "nk": physics.nk,
+        "β": effective_beta,
+        "λ": physics.lambda_,
+        "ωc": physics.omega_c,
+        "ω0": physics.omega_c,
+        "ηb": physics.eta_b,
+        "thermal_steps": physics.thermal_steps,
+        "ωl": physics.omega_l,
+        "gl_val": physics.gl_val,
+        "gl_n_active": physics.gl_n_active,
+        "ωlm": physics.omega_lm,
+        "gl_valm": physics.gl_valm,
+        "gl_n_activem": physics.gl_n_activem,
+        "toff_lm": physics.toff_lm,
+        "natoms": physics.natoms,
+        "box": getattr(physics, "cell", (10.0, 10.0, 10.0)),
+        "Lx": physics.Lx,
     }
     for key, value in overrides.items():
-        if hasattr(param_obj, key):
-            setattr(param_obj, key, value)
+        setattr(param_obj, key, value)
+
+    param_obj.totaltime = getattr(physics, "totaltime", 6000.0)
+    param_obj.steps = steps_for_duration(
+        param_obj.totaltime, param_obj.dt / ATOMIC_TIME_PER_FS
+    )
 
     _recompute_mode_grid(param_obj)
-    return param_obj
 
 
 def _recompute_mode_grid(param_obj) -> None:
 
-    Lx = 200000 * 4
+    Lx = getattr(param_obj, "Lx", 200000 * 4)
     param_obj.ω0 = param_obj.ωc
     param_obj.dL = Lx / param_obj.nk
+    param_obj.gl = np.zeros(param_obj.nk)
+    param_obj.gl[: min(param_obj.gl_n_active, param_obj.nk)] = param_obj.gl_val / 27.2114
+    param_obj.glm = np.zeros(param_obj.nk)
+    param_obj.glm[: min(param_obj.gl_n_activem, param_obj.nk)] = param_obj.gl_valm / 27.2114
     ky = np.fft.fftfreq(param_obj.nk) * param_obj.nk * 2 * np.pi / Lx
     param_obj.ωk = np.sqrt(param_obj.ω0**2 + (param_obj.c * ky) ** 2)
     param_obj.ωk[param_obj.ωk > 5 * param_obj.ω0] = 5 * param_obj.ω0
@@ -157,4 +182,3 @@ def initialize_cavity(config: Config, run_dirs: List[Path], dry_run: bool = Fals
         logger.debug("Writing initial.dat for %s", run_dir)
         if not dry_run:
             np.savetxt(run_dir / "initial.dat", np.c_[q[idx], p[idx]])
-

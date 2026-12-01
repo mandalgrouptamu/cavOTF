@@ -15,7 +15,7 @@ import re
 from ase.io import write
 from ase import Atoms
 import time
-from dftb import getForcesCharges, getCharges, getdµ
+from dftb import cell_lengths, getForcesCharges, getCharges, getdµ
 from funcLM import *
 
 
@@ -125,7 +125,7 @@ atoms = Atoms(atm,  positions =   coordinates /bhr) # atomic structure
 
 mass = atoms.get_masses()  * 1822.8884
 box = params.box
-atoms.set_cell([box, box, box])
+atoms.set_cell(cell_lengths(box))
 atoms.set_pbc(True)
 #scaled_positions = atoms.get_positions(wrap=True)
 

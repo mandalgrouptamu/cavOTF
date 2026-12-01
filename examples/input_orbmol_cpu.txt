@@ -1,0 +1,66 @@
+[general]
+# Folder containing one subfolder per geometry/trajectory seed
+geometry_path = ./geometries/
+# File names inside each geometry folder
+init_xyz_file = thermaliz_water__InTheBox.dat
+init_vel_file = thermaliz_water_vel__InTheBox.dat
+trajectory_prefix = trajectory_
+use_thermostat = yes
+thermostat_type = andersen
+thermostat_steps = 250
+collision_frequency = 0.001
+thermostat_reassign_particles = 16
+
+[physics]
+# Small CPU smoke-test size; increase after the OrbMol path works.
+nk = 1
+beta = 1052.8
+Lx = 800000
+lambda = 0.001
+omega_c = 0.190/27.2114
+eta_b = 0.0002
+use_thermostat = false
+thermostat_type = andersen
+thermostat_steps = 250
+thermostat_reassign_particles = 16
+calculate_dipole_derivatives = true
+dipole_derivative_method = autograd
+dipole_derivative_interval = 5
+thermal_steps = 10000
+
+[outputs]
+write_logfile = true
+write_results = true
+record_k_space = true
+print_k_space = false
+write_xyz_trajectory = true
+write_histogram = true
+write_phase_space = true
+write_midpoint_snapshots = true
+
+[calculator]
+engine = orbmol-v2
+
+[orbmol]
+device = cpu
+precision = float32-high
+charge = 0.0
+spin = 1
+expose_experimental_charges = true
+pbc = true
+# Keep false on CPU-only clusters to avoid torch.compile requiring a C++ compiler.
+compile = false
+
+[dftb]
+# Ignored when [calculator] engine = orbmol-v2.
+label = O33H66
+
+[hpc]
+cpus_per_job = 1
+partition = cpu
+run_get_mu = true
+run_dynamics = true
+# Optional custom sbatch template. Omit this line to use the built-in template.
+sbatch_template = ../sbatch_template.sh.example
+walltime = 00:30:00
+memory = 8G

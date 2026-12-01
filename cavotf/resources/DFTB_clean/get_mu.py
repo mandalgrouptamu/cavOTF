@@ -18,15 +18,16 @@ import numpy as np
 from ase import Atoms
 from ase.io import write
 
-from dftb import getForcesCharges, getdµ, set_calculator_options
+from dftb import cell_lengths, configure_calculator, getForcesCharges, getdµ
 from funcLM import param
 
 try:
     from cavotf.config import load_config
-    from cavotf.dynamics import _recompute_mode_grid
+    from cavotf.dynamics import apply_physics_overrides, make_param
 except Exception:  # noqa: BLE001
     load_config = None
-    _recompute_mode_grid = None
+    apply_physics_overrides = None
+    make_param = None
 
 
 ATM_SYMBOLS = "O33H66"  # Retained to preserve legacy behavior
@@ -34,53 +35,43 @@ ATM_SYMBOLS = "O33H66"  # Retained to preserve legacy behavior
 
 def apply_config_overrides(params: param, config_path: pathlib.Path | None) -> None:
     """Apply configuration overrides from ``input.txt`` if available."""
-    if not config_path or load_config is None or _recompute_mode_grid is None:
+    if not config_path or load_config is None or apply_physics_overrides is None:
         return
 
     cfg = load_config(config_path)
-    overrides = {
-        "nk": cfg.physics.nk,
-        "β": cfg.physics.beta,
-        "λ": cfg.physics.lambda_,
-        "ωc": cfg.physics.omega_c,
-        "ηb": cfg.physics.eta_b,
-        "thermal_steps": cfg.physics.thermal_steps,
-        "ωl": cfg.physics.omega_l,
-        "gl_val": cfg.physics.gl_val,
-        "gl_n_active": cfg.physics.gl_n_active,
-        "ωlm": cfg.physics.omega_lm,
-        "gl_valm": cfg.physics.gl_valm,
-        "gl_n_activem": cfg.physics.gl_n_activem,
-        "toff_lm": cfg.physics.toff_lm,
-
-    }
-    for key, value in overrides.items():
-        if hasattr(params, key):
-            setattr(params, key, value)
-
-    # Keep cavity grid consistent with overrides
-    _recompute_mode_grid(params)
+    apply_physics_overrides(params, cfg.physics)
 
     if cfg.hpc.dftb_prefix:
         os.environ["DFTB_PREFIX"] = str(cfg.hpc.dftb_prefix)
     if cfg.hpc.dftb_command:
         os.environ["DFTB_COMMAND"] = cfg.hpc.dftb_command
-    set_calculator_options(cfg.dftb.parameters)
-
-
-def main() -> None:
+    print(f"Using calculator backend: {cfg.calculator.engine}", flush=True)
+    configure_calculator(
+        cfg.calculator.engine,
+        dftb_options=cfg.dftb.parameters,
+        orbmol_options=vars(cfg.orbmol),
+        aimnet2_options=vars(cfg.aimnet2),
+    )
+    
+def parse_args(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--workdir", type=str, default=None, help="Directory containing initXYZ.dat and initPxPyPz.dat")
+    directories = parser.add_mutually_exclusive_group()
+    directories.add_argument("--workdir", type=str, default=None, help="Directory containing initXYZ.dat and initPxPyPz.dat")
+    directories.add_argument("--workdirs", type=str, nargs="+", default=None,help="Box directories to process one after another")
     parser.add_argument("--config", type=str, default=None, help="Path to cavotf input.txt")
-    parser.add_argument("--atm-symbols", type=str, default=ATM_SYMBOLS, help="Atomic symbols for the system (e.g., O33H66)")
-    args = parser.parse_args()
+    parser.add_argument("--atm-symbols", type=str, default=ATM_SYMBOLS, help="Atomic symbols for the system")
+    return parser.parse_args(argv)
 
+def calculate_box(args) -> None:
     workdir = pathlib.Path(args.workdir) if args.workdir else pathlib.Path.cwd()
     os.chdir(workdir)
 
     config_path = pathlib.Path(args.config) if args.config else None
     cfg = load_config(pathlib.Path(args.config))
-    params = param(cfg.physics)
+    if make_param is not None:
+        params = make_param(param, cfg.physics)
+    else:
+        params = param()
     apply_config_overrides(params, config_path)
 
     print("Start")
@@ -102,7 +93,7 @@ def main() -> None:
     atoms = Atoms(atm_symbols, positions=coordinates / bhr)
     mass = atoms.get_masses() * 1822.8884
     box = params.box
-    atoms.set_cell([box, box, box])
+    atoms.set_cell(cell_lengths(box))
     atoms.set_pbc(True)
 
     coordinates = atoms.get_positions(wrap=False) * bhr
@@ -119,6 +110,26 @@ def main() -> None:
 
     np.savetxt("dmu.dat", [µj], fmt="%.6f")
     print(f"Completed in {time.time() - t0:.2f} s")
+    
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    starting_dir = pathlib.Path.cwd()
+
+    # Resolve paths before changing into any box directory.
+    workdirs = args.workdirs or [args.workdir or str(starting_dir)]
+    workdirs = [pathlib.Path(path).resolve() for path in workdirs]
+
+    if args.config:
+        args.config = str(pathlib.Path(args.config).resolve())
+
+    try:
+        for index, workdir in enumerate(workdirs, start=1):
+            box_args = argparse.Namespace(**vars(args))
+            box_args.workdir = str(workdir)
+            print(f"[get_mu] Box {index}/{len(workdirs)}: {workdir}", flush=True)
+            calculate_box(box_args)
+    finally:
+        os.chdir(starting_dir)
 
 
 if __name__ == "__main__":

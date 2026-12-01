@@ -14,6 +14,7 @@ thermostat_reassign_particles = 16
 [physics]
 nk = 81
 beta = 1052.8
+Lx = 800000
 lambda = 0.001
 omega_c = 0.190/27.2114
 eta_b = 0.0002
@@ -22,6 +23,7 @@ thermostat_type = andersen
 thermostat_steps = 250
 thermostat_reassign_particles = 16
 calculate_dipole_derivatives = false
+dipole_derivative_method = charges
 dipole_derivative_interval = 5
 thermal_steps = 10000
 
@@ -35,6 +37,25 @@ write_histogram = true
 write_phase_space = true
 write_midpoint_snapshots = true
 
+[calculator]
+# Force/charge backend. Use "dftb" for DFTB+ or "orbmol-v2" for OrbMol-v2.
+engine = dftb
+
+[orbmol]
+# Used only when [calculator] engine = orbmol-v2.
+# Requires orb-models: pip install "orb-models>=0.7.0"
+device = cpu
+precision = float32-high
+# OrbMol-v2 requires system-level total charge and spin multiplicity.
+charge = 0.0
+spin = 1
+# Used when supported by the installed orb-models API.
+expose_experimental_charges = true
+pbc = true
+# Keep false on CPU-only clusters to avoid torch.compile requiring a C++ compiler.
+compile = false
+
+[dftb]
 # Override any keyword passed to the ASE Dftb calculator (leave unset to use defaults)
 # Use "off" or "none" to remove a line entirely.
 Hamiltonian_SCCTolerance = 1e-5
@@ -60,8 +81,8 @@ run_dynamics = true
 dftb_prefix = /path/to/mio-1-1/files/
 # Command used to launch DFTB+
 dftb_command = /path/to/your/dftb+ > PREFIX.out
-# Optional custom sbatch template
-sbatch_template = /path/to/your/sbatch/template
+# Optional custom sbatch template. Omit this line to use the built-in template.
+sbatch_template = ../sbatch_template.sh.example
 # Walltime limit for generated sbatch scripts
 walltime = 2-00:00:00
 # Memory request for sbatch scripts

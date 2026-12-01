@@ -16,11 +16,15 @@ collision_frequency = 0.001
 thermostat_reassign_particles = 99
 
 [physics]
+totaltime = 6000   # simulation time in fs
+# Orthorhombic molecular cell lengths in Angstrom (default 10, 10, 10)
+cell = 10, 10, 10
 # Number of trajectories/clients
 nk = 81
 beta = 1052.8
 # Optional: override beta for run-0 only
 beta_run0 = 1052.8
+Lx = 800000
 lambda = 0.001
 omega_c = 0.19/27.2114
 eta_b = 0.0001 * 2
@@ -47,6 +51,8 @@ gl_valm = 0.0          # in eV
 gl_n_activem = 6  
 # laser to matter time 
 toff_lm = 1000000 * 41.3413733365614
+# Cavity energy decay rate in inverse atomic time
+kappa = 1 / (54 * 41.3413733365614)
 
 
 [outputs]
@@ -61,6 +67,24 @@ write_xyz_trajectory = true
 write_histogram = true
 write_output_client = true
 write_midpoint_snapshots = true
+
+[calculator]
+# Force/charge backend. Use "dftb" for DFTB+ or "orbmol-v2" for OrbMol-v2.
+engine = dftb
+
+[orbmol]
+# Used only when [calculator] engine = orbmol-v2.
+# Requires orb-models: pip install "orb-models>=0.7.0"
+device = cpu
+precision = float32-high
+# OrbMol-v2 requires system-level total charge and spin multiplicity.
+charge = 0.0
+spin = 1
+# Used when supported by the installed orb-models API.
+expose_experimental_charges = true
+pbc = true
+# Keep false on CPU-only clusters to avoid torch.compile requiring a C++ compiler.
+compile = false
 
 [dftb]
 # Override any keyword passed to the ASE Dftb calculator (leave unset to use defaults)

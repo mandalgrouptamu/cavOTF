@@ -29,6 +29,8 @@ def validate_workflow(config: Config) -> None:
     # This routine performs a dry run of the workflow to validate configurations without executing any jobs.
     LOGGER.info("Validating workflow from %s", config.path)
     run_dirs = prepare_run_directories(config, dry_run=True)
+    boxes_per_worker = config.hpc.boxes_per_worker
+    nworkers = (len(run_dirs) + boxes_per_worker - 1) // boxes_per_worker
     get_mu_conf = prepare_get_mu(config, run_dirs, dry_run=True)
     run_conf = prepare_run(config, run_dirs, dry_run=True)
     LOGGER.info("Would create %s run directories", len(run_dirs))
@@ -36,11 +38,20 @@ def validate_workflow(config: Config) -> None:
     LOGGER.info("run multiprog: %s", run_conf)
 
     if config.hpc.run_get_mu:
-        script_text = render_sbatch(config, Path("get_mu.conf"), job_name="getMU", ntasks=len(run_dirs))
-        LOGGER.info("Would submit get_mu sbatch script:\n%s", script_text)
+        conf_files = (get_mu_conf if isinstance(get_mu_conf, list)else [get_mu_conf])
+        for i, conf_path in enumerate(conf_files):
+            ntask = min(200, nworkers - 200 * i)
+            script_text = render_sbatch(config, conf_path, job_name="getMU", ntasks=ntask)
+            LOGGER.info("Would submit get_mu sbatch script:\n%s", script_text)
+
     if config.hpc.run_dynamics:
-        script_text = render_sbatch(config, Path("run.conf"), job_name="Run", ntasks=len(run_dirs) + 1)
-        LOGGER.info("Would submit dynamics sbatch script:\n%s", script_text)
+        tasks_per_job = config.hpc.dynamics_tasks_per_job
+        conf_files = (run_conf if isinstance(run_conf, list)else [run_conf])
+
+        for i, conf_path in enumerate(conf_files):
+            ntask = min(tasks_per_job, nworkers + 1 - tasks_per_job * i)
+            script_text = render_sbatch(config, conf_path, job_name="Run", ntasks=ntask)
+            LOGGER.info("Would submit dynamics sbatch script:\n%s", script_text)
 
 
 def run_workflow(config: Config, extend: bool = False) -> None:
@@ -50,21 +61,27 @@ def run_workflow(config: Config, extend: bool = False) -> None:
     else:
         LOGGER.info("Running workflow from %s", config.path)
     run_dirs = prepare_run_directories(config, dry_run=False, extend=extend)
+    boxes_per_worker = config.hpc.boxes_per_worker
+    nworkers = (len(run_dirs) + boxes_per_worker - 1) // boxes_per_worker
+    
+    if extend:
+        checkpoint_steps = {int((run_dir / "midpoint.dat").read_text().split()[0])for run_dir in run_dirs}
+
+        if len(checkpoint_steps) != 1:
+            raise ValueError("All boxes must restart from the same midpoint step")
     
     if not extend:
         get_mu_conf = prepare_get_mu(config, run_dirs, dry_run=False)
         if config.hpc.run_get_mu:
             if isinstance(get_mu_conf, list):
                 for i in range(len(get_mu_conf)):
-                    min_ntask = len(run_dirs) - (len(run_dirs)//200)*200 
-                    ntask = 200 if (i !=(len(get_mu_conf)-1)) else min_ntask
-            
+                    ntask = min(200, nworkers - 200 * i)
                     script_text = render_sbatch(config, get_mu_conf[i], job_name="getMU", ntasks=ntask)
                     script_path = write_sbatch(script_text, config.path.parent / f"get_mu_{i}.sh")
                     submit_job(script_path, dry_run=False)
         
             else:
-                script_text = render_sbatch(config, get_mu_conf, job_name="getMU", ntasks=len(run_dirs))
+                script_text = render_sbatch(config, get_mu_conf, job_name="getMU", ntasks=nworkers)
                 script_path = write_sbatch(script_text, config.path.parent / "get_mu.sh")
                 submit_job(script_path, dry_run=False)
             _wait_for_dipoles(run_dirs)
@@ -75,17 +92,20 @@ def run_workflow(config: Config, extend: bool = False) -> None:
         LOGGER.info("Extend mode: skipping get_mu and cavity initialization")
 
     run_conf = prepare_run(config, run_dirs, dry_run=False, extend=extend)
+
     if config.hpc.run_dynamics:
+        tasks_per_job = config.hpc.dynamics_tasks_per_job
+        (config.path.parent / "server_hostname.txt").unlink(missing_ok=True)
+
         if isinstance(run_conf, list):
             for i in range(len(run_conf)):
-                min_ntask = len(run_dirs) - (len(run_dirs)//200)*200 + 1
-                ntask = 200 if (i !=(len(run_conf)-1)) else min_ntask
+                ntask = min(tasks_per_job, nworkers + 1 - tasks_per_job * i)
                 script_text = render_sbatch(config, run_conf[i], job_name="Run", ntasks=ntask)
                 script_path = write_sbatch(script_text, config.path.parent / f"run_{i}.sh")
                 submit_job(script_path, dry_run=False)
-    
+
         else:
-            script_text = render_sbatch(config, run_conf, job_name="Run", ntasks=len(run_dirs) + 1)
+            script_text = render_sbatch(config, run_conf, job_name="Run", ntasks=nworkers + 1)
             script_path = write_sbatch(script_text, config.path.parent / "run.sh")
             submit_job(script_path, dry_run=False)
 
