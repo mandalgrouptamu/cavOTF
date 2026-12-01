@@ -32,11 +32,11 @@
 
 Development code: https://github.com/msachithpw/cavityDFTB
 
-**cavOTF** is a highly customizable molecular dynamics package based on DFTB+ (Density Functional Tight Binding) for simulating cavity systems. Due to the computational intensity and long runtimes, this package is designed for use on High Performance Computing (HPC) systems.
+**cavOTF** simulates molecular dynamics in optical cavities using DFTB+, AIMNet2, or OrbMol-v2. It supports Slurm on HPC systems and single-box local runs on a personal computer.
 
 ## Installation
 
-Before installing **cavOTF**, ensure that you have a clean DFTB+ installation in your environment. For instructions, refer to the [DFTB+ Installation Guide](https://dftbplus-recipes.readthedocs.io/en/latest/introduction.html). We recommend installing DFTB+ using the **Anaconda** package manager within a separate environment dedicated solely to DFTB+. Avoid using pre-compiled DFTB+ binaries as they may significantly reduce the performance of your calculations. **cavOTF** has been tested with the **no MPI** version of DFTB+, so it is advisable to use this version, as `numpy` and/or `scipy` may have compatibility issues with some MPI installations.
+If you select the DFTB+ backend, install DFTB+ and the Slater–Koster parameters for your system. The non-MPI build of DFTB+ has been tested with cavOTF. See the [DFTB+ Installation Guide](https://dftbplus-recipes.readthedocs.io/en/latest/introduction.html).
 
 The package uses the **setuptools** build system and includes most required Python modules and resource templates. Ensure you have an up-to-date version of `setuptools` before installation.
 
@@ -86,12 +86,50 @@ On clusters, set `HF_HOME`, `XDG_CACHE_HOME`, and `TORCH_HOME` to scratch before
 
 Once installed, you can use the following commands:
 
-- `cavotf --config input.txt validate` — Perform a dry-run validation without submitting jobs.
-- `cavotf --config input.txt run` — Execute the full workflow, including sbatch job submissions.
-- `cavotf --config input.txt extend` — Continue a simulation from a previous run.
+- `cavotf --config input.txt validate` — Perform a dry run and show the planned workflow.
+- `cavotf --config input.txt run` — Execute locally or submit jobs to Slurm according to `[hpc] execution`.
+- `cavotf --config input.txt extend` — Continue a Slurm simulation from a previous run.
 - `python -m cavotf --config input.txt ...` — Invoke the module programmatically, equivalent to the CLI.
 
 ## Quickstart
+
+### Run on a personal computer
+
+From a development checkout, install cavOTF with the AIMNet2 extra. Use a Python version supported by AIMNet2 and PyTorch.
+
+```bash
+python -m pip install '.[aimnet2]'
+```
+
+Set these options in your existing input file and retain your geometry paths and physical parameters.
+
+```ini
+[physics]
+nk = 1
+
+[calculator]
+engine = aimnet2
+
+[aimnet2]
+device = cpu
+
+[hpc]
+execution = local
+cpus_per_job = 1
+```
+
+```bash
+cavotf --config input.txt validate
+cavotf --config input.txt run
+```
+
+cavOTF starts and stops its own loopback cavity server and MD client. AIMNet2 runs on the local CPU without Slurm, MPI, or DFTB+. AIMNet2 may fetch its weights on the first run. Validation reads the input and checks paths without starting calculators, fetching models, or writing simulation files.
+
+The configuration directory holds the server outputs and a `run-0` directory for molecular outputs and diagnostic logs. Use a fresh calculation directory for each run. cavOTF refuses to overwrite existing outputs and retains partial results after a failure. Use `--verbose` before `run` to capture per-step client details in `run-0/client.log`.
+
+Local execution currently supports one box and uses the bundled templates. Restart with `extend` is available for Slurm. Local AIMNet2 CPU execution was verified on x86-64 Linux. macOS, including Apple Silicon, is a target where the calculator dependencies are available. Native Windows, local DFTB+, and local OrbMol-v2 have not been tested for this change. See the [configuration guide](cavotf/docs/USAGE.md#hpc).
+
+### Run through Slurm
 
 1. Copy the `input.txt.example` file and modify the paths and parameters according to your system. Detailed descriptions of input options are provided within the file.
 2. Ensure your geometry directory contains one subfolder per trajectory seed, with corresponding coordinate (`init_xyz_file`) and velocity (`init_vel_file`) files.
@@ -125,7 +163,7 @@ The `input.txt.example` file provides an example configuration, including all su
 - **[orbmol]** — OrbMol-v2 runtime settings such as `device`, `precision`, total `charge`, and spin multiplicity. OrbMol-v2 requires the optional `orb-models` package and cavOTF uses its exposed latent charges for dipole coupling.
 - **[aimnet2]** — AIMNet2 runtime settings such as `model`, `device`, total `charge`, spin multiplicity, PBC, and long-range Coulomb method. AIMNet2 requires the optional `aimnet` package and cavOTF uses AIMNet2 charges for dipole coupling.
 - **[dftb]** — Override ASE DFTB+ calculator settings. Set values to `off` or `none` to omit default lines. The provided defaults are configured for a 99-atom water simulation, so modify these as needed.
-- **[hpc]** — Slurm integration details, including CPUs per task, partition/account, DFTB+ prefix/command, sbatch template path, walltime, and memory requirements. Ensure sufficient memory allocation to prevent out-of-memory (OOM) issues.
+- **[hpc]** — Selects `execution = local` or `execution = slurm` (the default). Also controls numerical threads, DFTB+ paths, and Slurm job settings.
 
 ## Atomic charges in the trajectory
 

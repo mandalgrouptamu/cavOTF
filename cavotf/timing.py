@@ -4,9 +4,10 @@ import math
 from decimal import Decimal
 
 ATOMIC_TIME_PER_FS = 41.3413733365614
+DEFAULT_TIMESTEP_FS = 0.3
 
 
-def steps_for_duration(totaltime: float, dt_fs: float = 0.3) -> int:
+def steps_for_duration(totaltime: float, dt_fs: float = DEFAULT_TIMESTEP_FS) -> int:
     if not math.isfinite(totaltime) or totaltime <= 0:
         raise ValueError("[physics] totaltime must be finite and positive (fs)")
     if not math.isfinite(dt_fs) or dt_fs <= 0:
