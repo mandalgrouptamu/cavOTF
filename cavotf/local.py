@@ -33,9 +33,13 @@ THREAD_VARIABLES = (
 # imports. The calculation directory can be outside both the checkout and the
 # installed package.
 _SCRIPT_BOOTSTRAP = """
+import sys
+
+if sys.path and sys.path[0] == "":
+    del sys.path[0]
+
 import os.path
 import runpy
-import sys
 
 package_root = sys.argv.pop(1)
 sys.argv.pop(0)
@@ -44,8 +48,6 @@ import cavotf
 del sys.path[0]
 
 script = sys.argv[0]
-if sys.path and sys.path[0] == "":
-    del sys.path[0]
 sys.path.insert(0, os.path.dirname(script))
 runpy.run_path(script, run_name="__main__")
 """
