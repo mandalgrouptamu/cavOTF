@@ -29,6 +29,26 @@ THREAD_VARIABLES = (
     "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS", "TORCH_NUM_THREADS",
     "CAVOTF_LOCAL_THREADS",
 )
+# Load the launcher's copy of cavotf before resolving the script's sibling
+# imports. The calculation directory can be outside both the checkout and the
+# installed package.
+_SCRIPT_BOOTSTRAP = """
+import os.path
+import runpy
+import sys
+
+package_root = sys.argv.pop(1)
+sys.argv.pop(0)
+sys.path.insert(0, package_root)
+import cavotf
+del sys.path[0]
+
+script = sys.argv[0]
+if sys.path and sys.path[0] == "":
+    del sys.path[0]
+sys.path.insert(0, os.path.dirname(script))
+runpy.run_path(script, run_name="__main__")
+"""
 
 
 def _validate_inputs(config: Config, *, extend: bool = False) -> Path:
@@ -114,9 +134,10 @@ def _environment(threads: int) -> dict[str, str]:
 def _start_process(command, cwd: Path, env, log: Path):
     options = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
                else {"start_new_session": True})
+    package_root = Path(__file__).resolve().parents[1]
     with log.open("xb") as stream:
         return subprocess.Popen(
-            [sys.executable, "-u", *map(str, command)],
+            [sys.executable, "-u", "-c", _SCRIPT_BOOTSTRAP, str(package_root), *map(str, command)],
             cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT, **options,
         )
 

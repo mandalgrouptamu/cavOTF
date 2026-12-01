@@ -95,11 +95,17 @@ Once installed, you can use the following commands:
 
 ### Run on a personal computer
 
-From a development checkout, install cavOTF with the AIMNet2 extra. Use a Python version supported by AIMNet2 and PyTorch.
+Install the development branch and its AIMNet2 extra in a virtual environment. Use a Python version supported by AIMNet2 and PyTorch.
 
 ```bash
+git clone --branch dev https://github.com/mandalgrouptamu/cavOTF.git
+cd cavOTF
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install '.[aimnet2]'
 ```
+
+If you already have a checkout, run the environment and installation commands from its `dev` branch. The dot in `'.[aimnet2]'` installs cavOTF from that checkout. See the [development guide](README.development.md) for running the tests.
 
 Set these options in your existing input file and retain your geometry paths and physical parameters.
 

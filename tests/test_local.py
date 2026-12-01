@@ -141,7 +141,7 @@ def test_local_rejects_extend_and_skipping_dipole(input_path):
 
 
 @pytest.fixture
-def lightweight_launch(monkeypatch):
+def lightweight_launch(tmp_path, monkeypatch):
     launch = local._start_process
     processes = []
     scripts = {}
@@ -154,7 +154,9 @@ def lightweight_launch(monkeypatch):
         assert "CAVOTF_GPU_SOCKET" not in env
         script = scripts.get(command[0].name)
         if script is not None:
-            command = ["-c", script]
+            replacement = tmp_path / command[0].name
+            replacement.write_text(script, encoding="utf-8")
+            command = [replacement, *command[1:]]
         process = launch(command, cwd, env, log)
         processes.append(process)
         return process
@@ -336,11 +338,20 @@ runpy.run_path(str(script), run_name="__main__")
 
 
 def test_local_preserves_scientific_outputs(input_path, tmp_path, monkeypatch, capsys):
+    # Subprocesses start outside the source tree. An unrelated cavotf on their
+    # Python path must not override the package used by the launcher.
+    other_install = tmp_path / "other installation" / "cavotf"
+    other_install.mkdir(parents=True)
+    (other_install / "__init__.py").write_text('raise ImportError("unrelated cavotf installation")\n')
+    monkeypatch.setenv("PYTHONPATH", str(other_install.parent))
+
     start_process = local._start_process
+    fake_calculator = tmp_path / "fake_calculator.py"
+    fake_calculator.write_text(FAKE_CALCULATOR, encoding="utf-8")
 
     def start(command, cwd, env, log):
         if command[0].name != "server_DFTB.py":
-            command = ["-c", FAKE_CALCULATOR, *command]
+            command = [fake_calculator, *command]
         return start_process(command, cwd, env, log)
 
     monkeypatch.setattr(local, "_start_process", start)

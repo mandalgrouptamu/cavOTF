@@ -2,7 +2,7 @@ name: Scientific tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   push:
     branches: [main]
 
@@ -16,3 +16,15 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install . pytest
       - run: python -m pytest -v
+
+  pytest-macos:
+    if: github.base_ref == 'dev'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install . pytest
+      - run: python -m pytest -v --import-mode=importlib "$GITHUB_WORKSPACE/tests"
+        working-directory: ${{ runner.temp }}
