@@ -95,39 +95,28 @@ Once installed, you can use the following commands:
 
 ### Run on a personal computer
 
-Install the development branch and its AIMNet2 extra in a virtual environment. Use a Python version supported by AIMNet2 and PyTorch.
+Install cavOTF with the AIMNet2 extra in a virtual environment. Use a Python version supported by AIMNet2 and PyTorch.
 
 ```bash
-git clone --branch dev https://github.com/mandalgrouptamu/cavOTF.git
+git clone https://github.com/mandalgrouptamu/cavOTF.git
 cd cavOTF
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install '.[aimnet2]'
 ```
 
-If you already have a checkout, run the environment and installation commands from its `dev` branch. The dot in `'.[aimnet2]'` installs cavOTF from that checkout. See the [development guide](README.development.md) for running the tests.
+The local AIMNet2 example uses one periodic box of 33 water molecules from the repository's geometry files and runs 100 MD steps (30 fs) on one CPU thread. [Example input](examples/local_aimnet2/input.txt)
 
-Set these options in your existing input file and retain your geometry paths and physical parameters.
-
-```ini
-[physics]
-nk = 1
-
-[calculator]
-engine = aimnet2
-
-[aimnet2]
-device = cpu
-
-[hpc]
-execution = local
-cpus_per_job = 1
-```
+From the repository root, validate and run the example.
 
 ```bash
-cavotf --config input.txt validate
-cavotf --config input.txt run
+cavotf --config examples/local_aimnet2/input.txt validate
+cavotf --config examples/local_aimnet2/input.txt run
 ```
+
+cavOTF writes the example outputs under `examples/local_aimnet2/`. To run it again, copy `input.txt` to a fresh subdirectory of `examples/` so its relative geometry path still works.
+
+For your own calculations, set `[physics] nk = 1` and `[hpc] execution = local`. Set `[hpc] cpus_per_job` to choose the numerical thread count.
 
 cavOTF starts and stops its own loopback cavity server and MD client. AIMNet2 runs on the local CPU without Slurm, MPI, or DFTB+. AIMNet2 may fetch its weights on the first run. Validation reads the input and checks paths without starting calculators, fetching models, or writing simulation files.
 

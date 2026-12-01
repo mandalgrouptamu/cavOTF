@@ -1,0 +1,46 @@
+# Local CPU example for 33 water molecules in one periodic cavity box.
+# Run from the repository root.
+# cavotf --config examples/local_aimnet2/input.txt run
+
+[general]
+# Pick one of the bundled thermalized water geometries and its velocities.
+geometry_path = ../geometries
+init_xyz_file = thermaliz_water__InTheBox.dat
+init_vel_file = thermaliz_water_vel__InTheBox.dat
+use_thermostat = false
+
+[physics]
+nk = 1
+natoms = 99
+cell = 10.0, 10.0, 10.0
+beta = 1052.8
+Lx = 800000
+lambda = 0.001
+omega_c = 0.190/27.2114
+eta_b = 0.0002
+gl_n_active = 0
+gl_n_activem = 0
+calculate_dipole_derivatives = true
+dipole_derivative_method = autograd
+dipole_derivative_interval = 1
+thermal_steps = 100
+# 30 fs of production dynamics is 100 steps at the 0.3 fs timestep.
+totaltime = 30.0
+
+[calculator]
+engine = aimnet2
+
+[aimnet2]
+model = aimnet2
+device = cpu
+pbc = true
+compile = false
+lrcoulomb_method = ewald
+
+[dftb]
+# Atom symbols used for this geometry by ASE.
+label = O33H66
+
+[hpc]
+execution = local
+cpus_per_job = 1
