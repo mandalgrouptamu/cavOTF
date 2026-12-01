@@ -72,7 +72,8 @@ def prepare_run_directories(config: Config, dry_run: bool = False, extend: bool 
     else:
         random.shuffle(cases)
         selected = cases[: config.physics.nk]
-    logger.info("Preparing %s run directories from %s geometries", config.physics.nk, len(cases))
+    level = logging.DEBUG if config.hpc.execution == "local" else logging.INFO
+    logger.log(level, "Preparing %s run directories from %s geometries", config.physics.nk, len(cases))
 
     run_dirs: List[Path] = []
     # base = config.path.parent
@@ -89,7 +90,7 @@ def prepare_run_directories(config: Config, dry_run: bool = False, extend: bool 
         #         raise FileNotFoundError(f"Extend mode requested but midpoint.dat not found in: {run_dir}")
         #     continue
         
-        if run_dir.exists():
+        if config.hpc.execution != "local" and run_dir.exists():
             shutil.rmtree(run_dir)
         run_dir.mkdir(parents=True)
         xyz_src = case / config.general.init_xyz_file
