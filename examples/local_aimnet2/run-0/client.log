@@ -1,0 +1,8 @@
+Using calculator backend: aimnet2
+Warp 1.19.0 initialized:
+   CUDA not enabled in this build
+   Devices:
+     "cpu"      : "arm"
+   Kernel cache:
+     /Users/amiramini/Library/Caches/warp/1.19.0
+Thermalization done

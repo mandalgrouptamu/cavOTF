@@ -1,0 +1,56 @@
+# 33 water molecules | AIMNet2 | local CPU
+# Both inputs use the same single molecular geometry/velocity seed.
+[general]
+geometry_path = ../geometries
+init_xyz_file = thermaliz_water__InTheBox.dat
+init_vel_file = thermaliz_water_vel__InTheBox.dat
+use_thermostat = false
+
+[physics]
+nk = 1
+natoms = 99
+cell = 10.0, 10.0, 10.0
+beta = 1052.8
+Lx = 800000
+lambda = 0.001
+omega_c = 0.213/27.2114
+eta_b = 0.0
+# Disable external driving for both calculations.
+gl_val = 0.0
+gl_valm = 0.0
+gl_n_active = 0
+gl_n_activem = 0
+kappa = 0.0
+use_thermostat = false
+calculate_dipole_derivatives = true
+dipole_derivative_method = autograd
+dipole_derivative_interval = 1
+thermal_steps = 1000
+# Femtoseconds; 3333 production steps at dt = 0.3 fs.
+totaltime = 1000.0
+
+[outputs]
+write_output_client = true
+write_xyz_trajectory = false
+
+[calculator]
+engine = aimnet2
+
+[aimnet2]
+model = aimnet2
+device = cpu
+charge = 0.0
+spin = 1
+pbc = true
+compile = false
+lrcoulomb_method = ewald
+ewald_accuracy = 1e-6
+
+[dftb]
+label = O33H66
+
+[hpc]
+execution = local
+cpus_per_job = 1
+run_get_mu = true
+run_dynamics = true

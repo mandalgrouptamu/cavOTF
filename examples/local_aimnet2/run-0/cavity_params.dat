@@ -1,0 +1,27 @@
+=== Cavity parameters (sanity check) ===
+nk              = 1
+omega_c (Ha)    = 0.00698237
+omega_l (Ha)    = 0.00698237
+omega_lm (Ha)   = 0.00698237
+beta            = 1052.8
+lambda          = 0.001
+eta_b           = 0.0002
+thermal_steps   = 100
+dL              = 800000.0
+
+laser coupling:
+  gl_n_active   = 0
+  gl_max (Ha)   = 0.000000e+00
+  gl_max (eV)   = 0.000000e+00
+  gl_n_activem   = 0
+
+=== DEBUG BEFORE pk UPDATE ===
+xk shape     = (1,)
+pk shape     = (1,)
+gl shape     = (1,)
+dpk shape    = ()
+nk           = 1
+idx           = 0
+
+First 10 gl values:
+  k=  0  gl=0.000000e+00 Ha

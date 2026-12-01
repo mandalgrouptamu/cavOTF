@@ -1,0 +1,10 @@
+Simulation run with configuration: /Users/amiramini/Library/Mobile Documents/com~apple~CloudDocs/TX_Winter_School/cavOTF/examples/local_aimnet2/input.txt
+Atomic symbols: O33H66
+nk=1
+beta=1052.8
+lambda=0.001
+omega_c=0.006982367684132386
+eta_b=0.0002
+steps=100
+dt=12.402412000968418
+thermal_steps=100

@@ -1,0 +1,10 @@
+[get_mu] Box 1/1: /Users/amiramini/Library/Mobile Documents/com~apple~CloudDocs/TX_Winter_School/cavOTF/examples/local_aimnet2/run-0
+Using calculator backend: aimnet2
+Start
+Warp 1.19.0 initialized:
+   CUDA not enabled in this build
+   Devices:
+     "cpu"      : "arm"
+   Kernel cache:
+     /Users/amiramini/Library/Caches/warp/1.19.0
+Completed in 3.02 s
