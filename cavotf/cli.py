@@ -98,14 +98,23 @@ def main(argv: Optional[list[str]] = None) -> None:
         logging.error("Configuration error: %s", exc)
         raise SystemExit(1) from exc
 
-    if args.command == "validate":
-        validate_workflow(config)
-    elif args.command == "run":
-        run_workflow(config)
-    elif args.command == "extend":
-        run_workflow(config, extend=True)
-    else:  # pragma: no cover - argparse ensures coverage
-        raise SystemExit(f"Unknown command: {args.command}")
+    try:
+        if args.command == "validate":
+            validate_workflow(config)
+        else:
+            run_workflow(config, extend=args.command == "extend")
+    except ConfigError as exc:
+        logging.error("Configuration error: %s", exc)
+        raise SystemExit(1) from exc
+    except (OSError, RuntimeError) as exc:
+        if config.hpc.execution != "local":
+            raise
+        logging.error("%s", exc)
+        raise SystemExit(1) from exc
+    except KeyboardInterrupt:
+        if config.hpc.execution != "local":
+            raise
+        raise SystemExit(130) from None
 
 
 if __name__ == "__main__":

@@ -26,6 +26,11 @@ LOGGER = logging.getLogger(__name__)
 
 
 def validate_workflow(config: Config) -> None:
+    if config.hpc.execution == "local":
+        from .local import validate_local_workflow
+
+        return validate_local_workflow(config)
+
     # This routine performs a dry run of the workflow to validate configurations without executing any jobs.
     LOGGER.info("Validating workflow from %s", config.path)
     run_dirs = prepare_run_directories(config, dry_run=True)
@@ -55,6 +60,11 @@ def validate_workflow(config: Config) -> None:
 
 
 def run_workflow(config: Config, extend: bool = False) -> None:
+    if config.hpc.execution == "local":
+        from .local import run_local_workflow
+
+        return run_local_workflow(config, extend=extend)
+
     # This routine executes the full workflow, including job submission and monitoring.
     if extend:
         LOGGER.info("Extending workflow from %s", config.path)

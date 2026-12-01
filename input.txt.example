@@ -104,6 +104,8 @@ Options_WriteResultsTag = Yes
 kpts = (3, 3, 3)
 
 [hpc]
+# Use local for one molecular box (nk = 1). Slurm is the default.
+execution = slurm
 cpus_per_job = 1
 partition = compute
 account = myaccount

@@ -377,7 +377,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("N", type=int, help="Total number of physical boxes")
     parser.add_argument("--config", type=str, default=None, help="Path to cavotf input.txt")
+    parser.add_argument("--local", action="store_true", help="Bind to loopback on an OS-assigned port")
     args = parser.parse_args()
+    if args.local and (args.N != 1 or not args.config or load_config is None):
+        parser.error("--local requires one box and a readable --config")
 
     param_obj = param()
     OUTPUT_CONFIG = _default_output_config()
@@ -385,6 +388,8 @@ if __name__ == "__main__":
     if config_path and load_config and apply_physics_overrides:
         try:
             cfg = load_config(config_path)
+            if args.local and cfg.physics.nk != 1:
+                raise ValueError("The local cavity server requires [physics] nk = 1")
             if make_param is not None:
                 param_obj = make_param(param, cfg.physics)
             else:
@@ -393,16 +398,23 @@ if __name__ == "__main__":
             apply_physics_overrides(param_obj, cfg.physics)
             param_obj.kappa = cfg.physics.kappa
         except Exception as exc:  # noqa: BLE001
+            if args.local:
+                raise
             print(f"Warning: failed to apply config overrides: {exc}")
     else:
         param_obj.nk = args.N
 
-    hostname = socket.gethostname()
-    port = 16012 + np.random.randint(100)
-    print(f" Server starting on {hostname}:{port}")
+    if args.local:
+        hostname = "127.0.0.1"
+        srv = MyServer((hostname, 0), Handler)
+        port = srv.server_address[1]
+        print(f" Server listening on {hostname}:{port}")
+    else:
+        hostname = socket.gethostname()
+        port = 16012 + np.random.randint(100)
+        print(f" Server starting on {hostname}:{port}")
+        srv = MyServer(("", port), Handler)
 
-    # srv = socketserver.ThreadingTCPServer(("", port), Handler)
-    srv = MyServer(("", port), Handler)
     srv.N = int(args.N)
     srv.ids = range(srv.N)
     srv.output_config = OUTPUT_CONFIG

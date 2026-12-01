@@ -151,6 +151,15 @@ def configure_calculator(
     """Configure the active calculator backend and its options."""
 
     set_calculator_backend(engine)
+    numerical_threads = os.environ.get("CAVOTF_LOCAL_THREADS")
+    if numerical_threads is not None and _CALCULATOR_BACKEND in {"aimnet2", "orbmol-v2"}:
+        try:
+            import torch
+        except ImportError as exc:
+            extra = "aimnet2" if _CALCULATOR_BACKEND == "aimnet2" else "orbmol"
+            raise RuntimeError(f'Install PyTorch and the backend with pip install "cavotf[{extra}]"') from exc
+        torch.set_num_threads(int(numerical_threads))
+        torch.set_num_interop_threads(1)
     if dftb_options is not None:
         set_calculator_options(dftb_options)
     if orbmol_options is not None:

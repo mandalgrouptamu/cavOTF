@@ -26,6 +26,7 @@ import subprocess
 import numpy as np
 from ase import Atoms
 from ase.io import write
+from cavotf.local_progress import ProgressRecorder
 from cavotf.timing import ATOMIC_TIME_PER_FS
 from cavotf.trajectory import write_charge_frame
 from dftb import cell_lengths, configure_calculator, getForcesCharges, getCharges, getdµ
@@ -165,7 +166,7 @@ def _write_input_summary(cfg, params, atm_symbols: str, destination: pathlib.Pat
         f"dt={params.dt}",
         f"thermal_steps={params.thermal_steps}",
     ]
-    destination.write_text("\n".join(lines) + "\n")
+    destination.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _default_output_config():
@@ -194,9 +195,11 @@ def parse_args(argv=None):
     parser.add_argument("--indices", type=int, nargs="+", default=None)
     parser.add_argument("--workdirs", type=str, nargs="+", default=None)
     parser.add_argument("--gpu-socket", default=os.environ.get("CAVOTF_GPU_SOCKET") or None,help="Path to the worker's OrbMol calculator socket",)
+    parser.add_argument("--local", action="store_true", help="Run one box with a managed local server")
+    parser.add_argument("--verbose", action="store_true", help="Record detailed per-step messages in local mode")
     return parser.parse_args(argv)
     
-def wait_for_server(base_dir):
+def wait_for_server(base_dir, retry=True):
     file_path = pathlib.Path(base_dir) / "server_hostname.txt"
 
     while True:
@@ -204,14 +207,18 @@ def wait_for_server(base_dir):
             host, port = file_path.read_text().splitlines()[:2]
             return host.strip(), int(port)
         except (OSError, ValueError):
+            if not retry:
+                raise
             time.sleep(1)
             
-def simulate_box(args):
+def simulate_box(args, progress=None):
     workdir = pathlib.Path(args.workdir or pathlib.Path.cwd()).resolve()
     os.chdir(workdir)
     
     
     idx = args.idx
+    local = getattr(args, "local", False)
+    log_steps = not local or args.verbose
     output_cfg = _default_output_config()
     #params = param(physics = cfg.physics)
     atm = args.atm_symbols  # Legacy default retained as the CLI default
@@ -245,6 +252,8 @@ def simulate_box(args):
                 )
             _write_input_summary(cfg, params, atm, workdir / "input.cav")
         except Exception as exc:  # noqa: BLE001
+            if local:
+                raise
             print(f"Warning: failed to apply config overrides: {exc}")
             
 
@@ -515,14 +524,14 @@ def simulate_box(args):
                 step=i + 1,
                 time_fs=(i + 1) * dt / ATOMIC_TIME_PER_FS,
             )
-            print("Step xyz ", i + 1)
+            if log_steps:
+                print("Step xyz ", i + 1)
 
         return rj, pj, xk, pk, fj, μj, dµ, f
 
     q = xk[0]
     p = pk[0]
     sleeptime = 1.5
-    loglevel = 2
 
     # Pause with the initial state.
     dat = {
@@ -532,6 +541,8 @@ def simulate_box(args):
         "killed": False,
         "step": i_start,
     }
+    if progress:
+        progress.start()
     reply = yield dict(dat)
 
     for i in range(i_start, i_start + steps):
@@ -539,7 +550,7 @@ def simulate_box(args):
 
         while reply["step"] < i:
             time.sleep(sleeptime)
-            if loglevel >= 1:
+            if log_steps:
                 print(f" Waiting..... (Server {globalStep} | Client {i})")
             reply = yield dict(dat)
             globalStep = reply["step"]
@@ -549,7 +560,7 @@ def simulate_box(args):
         xk[0] = q
         pk[0] = p
 
-        if loglevel >= 1:
+        if log_steps:
             print(q, f"Step {i + 1} of {i_start + steps}")
 
         rj, pj, xk, pk, fj, μj, dµ, f = calculation(
@@ -576,6 +587,8 @@ def simulate_box(args):
         dat["q"] = xk[0]
         dat["p"] = pk[0]
         reply = yield dict(dat)
+        if progress:
+            progress.record(i + 1, final=i + 1 == steps)
 
     dat["killed"] = True
     dat["step"] = i_start + steps
@@ -663,6 +676,9 @@ def main():
     box_args = None
 
     # Check the arguments before waiting for the server.
+    if args.local and (args.indices is not None or args.extend or not args.config
+                       or args.idx != "0" or args.gpu_socket):
+        raise ValueError("--local requires box 0, --config, and a fresh run without a worker socket")
     if args.indices is not None:
         if not args.workdirs or len(args.indices) != len(args.workdirs):
             raise ValueError("Provide one work directory per box index")
@@ -692,8 +708,9 @@ def main():
             local_args.workdir = str(pathlib.Path(directory).resolve())
             box_args.append(local_args)
 
-    host, port = wait_for_server(base_dir)
-    time.sleep(30)
+    host, port = wait_for_server(base_dir, retry=not args.local)
+    if not args.local:
+        time.sleep(30)
 
     # Grouped execution.
     if box_args is not None:
@@ -703,7 +720,8 @@ def main():
         return
 
     # Existing single-box execution.
-    simulation = simulate_box(args)
+    progress = ProgressRecorder(workdir) if args.local else None
+    simulation = simulate_box(args, progress)
 
     try:
         message = next(simulation)
@@ -712,12 +730,16 @@ def main():
             reply = json.loads(comm(message, host, port))
             if not reply.get("ok"):
                 raise RuntimeError(reply.get("error", "Server exchange failed"))
+            if progress and reply["step"] != message["step"]:
+                raise RuntimeError("Server did not complete the requested step")
             message = simulation.send(reply)
 
     except StopIteration:
         pass
     finally:
         simulation.close()
+        if progress:
+            progress.flush()
 
 
 if __name__ == "__main__":

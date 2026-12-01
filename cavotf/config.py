@@ -146,6 +146,7 @@ class HPCConfig:
     memory: str = "80G"
     gpu_partition: Optional[str] = None
     dynamics_tasks_per_job: int = 200
+    execution: str = "slurm"
 
 
 @dataclasses.dataclass
@@ -533,7 +534,16 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
         raise MissingOptionError("Missing required [hpc] section")
     section = config["hpc"]
 
-    cpus_per_job = int(section.get("cpus_per_job", 1))
+    execution = section.get("execution", "slurm").strip().lower()
+    if execution not in {"local", "slurm"}:
+        raise InvalidOptionError("[hpc] execution must be 'local' or 'slurm'")
+
+    try:
+        cpus_per_job = int(section.get("cpus_per_job", 1))
+    except ValueError as exc:
+        raise InvalidOptionError("[hpc] cpus_per_job must be a positive integer") from exc
+    if cpus_per_job < 1:
+        raise InvalidOptionError("[hpc] cpus_per_job must be a positive integer")
 
     boxes_per_worker = int(section.get("boxes_per_worker", 1))
     
@@ -570,6 +580,7 @@ def _load_hpc(config: configparser.ConfigParser, base: Path) -> HPCConfig:
         walltime=walltime,
         memory=memory,
         dynamics_tasks_per_job=dynamics_tasks_per_job,
+        execution=execution,
     )
 
 
@@ -589,6 +600,8 @@ def load_config(path: Path) -> Config:
         general = _load_general(parser, base)
         physics = _load_physics(parser)
         hpc = _load_hpc(parser, base)
+        if hpc.execution == "local" and physics.nk != 1:
+            raise InvalidOptionError("Local execution requires exactly one molecular box. Set [physics] nk = 1.")
         outputs = _load_outputs(parser)
         dftb = _load_dftb(parser)
         calculator = _load_calculator(parser)

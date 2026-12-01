@@ -11,7 +11,7 @@
 import numpy as np
 from numpy.random import normal as gran
 from types import SimpleNamespace
-from cavotf.timing import ATOMIC_TIME_PER_FS, steps_for_duration
+from cavotf.timing import ATOMIC_TIME_PER_FS, DEFAULT_TIMESTEP_FS, steps_for_duration
 
 def laser_envelope(t, toff):
     return 1.0 if t < toff else 0.0
@@ -109,7 +109,7 @@ class param:
 
         self.totaltime = getattr(physics, "totaltime", 6000.0)  # simulation time in fs
         thermal_time = 50000   # thermalization time in fs
-        dt           = 0.3    #time step in fs
+        dt           = DEFAULT_TIMESTEP_FS
 
         self.steps = steps_for_duration(self.totaltime, dt)
         self.dt = dt * ATOMIC_TIME_PER_FS

@@ -1,13 +1,12 @@
 # cavOTF usage guide
 
-This guide explains how cavOTF parses configuration files, prepares run directories, and interacts with Slurm. Use it alongside `input.txt.example` when customizing your own runs.
+This guide covers configuration, run directories, and local and Slurm execution. Use it alongside `input.txt.example` when customizing your own runs.
 
 ## Command line interface
 
-The CLI defined in `cavotf/cli.py` exposes two subcommands:
-
-- `cavotf --config input.txt validate` performs a dry run. It checks geometry folders, renders sbatch scripts, and logs what would be submitted without writing files or launching jobs.
-- `cavotf --config input.txt run` executes the full workflow. It creates run directories, writes multiprog configuration files, initializes cavity coordinates, and submits sbatch scripts through `sbatch`.
+- `cavotf --config input.txt validate` performs a dry run. Local validation checks settings, input paths and output paths. Slurm validation also renders the planned job scripts. Validation writes no simulation files and starts no jobs.
+- `cavotf --config input.txt run` executes the workflow using `[hpc] execution`. Local runs launch Python processes on the current computer. Slurm runs submit jobs with `sbatch`.
+- `cavotf --config input.txt extend` restarts an existing Slurm run from its checkpoint.
 
 `python -m cavotf` is equivalent to invoking the `cavotf` console script.
 
@@ -78,13 +77,19 @@ Provides overrides for ASE Dftb calculator keywords. Values are parsed intellige
 - String values are cleaned to avoid stray newlines in generated input.
 
 ### [hpc]
-Slurm submission settings used by `cavotf.hpc`:
-- `cpus_per_job`, `partition`, `account`: scheduler resource requests.
-- `run_get_mu`, `run_dynamics`: toggle submission of the dipole-collection and dynamics phases.
+
+- `execution` defaults to `slurm`. Set it to `local` for a fresh run with `[physics] nk = 1`.
+- `cpus_per_job` is a positive integer with a default of 1. Locally it sets the BLAS and OpenMP thread environment for each subprocess and the PyTorch intra-op thread count for the ML backends. PyTorch inter-op threads are set to 1.
+- `run_get_mu` must be true in local mode because each fresh run needs its own `dmu.dat`. Set `run_dynamics = false` to stop after generating `initial.dat`.
 - `dftb_prefix`: SK path exported as `DFTB_PREFIX` for ASE/DFTB+.
-- `dftb_command`: command template run by the server/client processes (defaults to `dftb+ > PREFIX.out`).
-- `sbatch_template`: optional path to a custom sbatch template; falls back to the built-in template if omitted.
-- `walltime`, `memory`: resource limits injected into the rendered script.
+- `dftb_command` is the ASE command template for DFTB+ (defaults to `dftb+ > PREFIX.out`).
+- `partition`, `account`, `walltime`, `memory`, and `sbatch_template` apply to Slurm jobs and can be omitted for local runs.
+
+## Local run files
+
+The molecular client writes scientific outputs such as `qt.out`, `WaterMD_Cavity.xyz`, and `midpoint.dat` in `run-0` beside the configuration file. The server writes outputs such as `qkpk.dat`, `results.txt`, and `time.dat` directly beside the configuration. Existing run directories or server outputs prevent a fresh run. For another run, use a new calculation directory with its own configuration file.
+
+Local execution uses the bundled scripts and manages a loopback socket automatically. It retains `get_mu.log`, `server.log`, `client.log`, and the production timing log in `run-0`. The launcher removes its endpoint file and directory lock on success, error, or Ctrl+C. If the launcher is forcibly killed, check that its processes have stopped before removing a stale `.cavotf-local.lock`. Local checkpoint restart is currently unavailable. For Linux AIMNet2 CPU installation and platform details, see the [README](../../README.md#run-on-a-personal-computer).
 
 ## Workflow steps
 
