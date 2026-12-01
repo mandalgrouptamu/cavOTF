@@ -5,3 +5,24 @@ build/
 .venv/
 __pycache__/
 build/
+
+# Generated cavOTF simulation outputs
+examples/water/**/run-*/
+examples/water/**/logfile.txt
+examples/water/**/qkpk.dat
+examples/water/**/results.txt
+examples/water/**/time.dat
+examples/water/**/server_hostname.txt
+examples/water/**/.cavotf-local.lock/
+
+# Generated water spectra
+examples/water/water_absorption.pdf
+examples/water/water_absorption.png
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Python packaging artifacts
+build/
+dist/
+*.egg-info/

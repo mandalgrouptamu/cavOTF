@@ -31,7 +31,7 @@ totaltime = 1000.0
 
 [outputs]
 write_output_client = true
-write_xyz_trajectory = false
+write_xyz_trajectory = true
 
 [calculator]
 engine = aimnet2
