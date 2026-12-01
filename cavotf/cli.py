@@ -88,6 +88,7 @@ def _parse_args(args: Optional[list[str]] = None) -> argparse.Namespace:
 
 
 def main(argv: Optional[list[str]] = None) -> None:
+    _print_banner()
     args = _parse_args(argv)
     _configure_logging(args.verbose)
 
@@ -96,9 +97,6 @@ def main(argv: Optional[list[str]] = None) -> None:
     except ConfigError as exc:  # noqa: BLE001
         logging.error("Configuration error: %s", exc)
         raise SystemExit(1) from exc
-
-    if config.hpc.execution == "slurm":
-        _print_banner()
 
     try:
         if args.command == "validate":

@@ -79,8 +79,10 @@ def test_local_validate_is_read_only(input_path, monkeypatch, capsys):
     monkeypatch.setattr(local, "initialize_cavity", unexpected)
     base = input_path.parent
     before = set(base.rglob("*"))
-    workflow.validate_workflow(load_config(input_path))
+    cli.main(["--config", str(input_path), "validate"])
     output = capsys.readouterr().out
+    assert output.count("Mandal Group") == 1
+    assert output.index("Mandal Group") < output.index("cavOTF | Local Execution")
     assert "Production steps     3" in output
     assert "Requested duration   0.910 fs" in output
     assert "Actual duration      0.900 fs" in output
